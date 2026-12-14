@@ -72,6 +72,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void SetInteractive(bool interactive)
     {
+        _interactive = interactive;
         var ex = (long)NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE);
         ex = interactive ? ex & ~NativeMethods.WS_EX_NOACTIVATE : ex | NativeMethods.WS_EX_NOACTIVATE;
         NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ex);
@@ -85,8 +86,52 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() => PositionOnMonitor(_monitor.Device));
     }
 
+    // ---------- Réduction dans la barre des tâches Windows ----------
+
+    private bool _reduced;        // fenêtre réduite : elle a un bouton dans la barre Windows et ne se replace pas sur l'écran
+    private bool _interactive;    // mode « Parcourir » du lecteur : la fenêtre peut prendre le focus
+
+    /// <summary>
+    /// Masque Minidisplay sans le fermer (la musique continue, le service reste lu). La fenêtre devient une fenêtre
+    /// normale réduite : un bouton apparaît dans la barre des tâches Windows, un clic dessus la ramène sur l'écran.
+    /// </summary>
+    private void Reduce_Click(object sender, RoutedEventArgs e)
+    {
+        Flyout.IsOpen = false;
+        _reduced = true;
+        Title = "Minidisplay";
+
+        var ex = (long)NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE);
+        ex = (ex & ~(NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE)) | NativeMethods.WS_EX_APPWINDOW;
+        NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);       // le style n'est pris en compte qu'à la ré-apparition
+        NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ex);
+        NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_SHOWMINNOACTIVE);
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        // Restaurée depuis la barre des tâches Windows : on la remet comme avant sur l'écran cible
+        if (_reduced && WindowState != WindowState.Minimized)
+            Dispatcher.BeginInvoke(RestoreOnDisplay);
+    }
+
+    private void RestoreOnDisplay()
+    {
+        if (!_reduced) return;
+        _reduced = false;
+
+        var ex = (long)NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE);
+        ex = (ex & ~NativeMethods.WS_EX_APPWINDOW) | NativeMethods.WS_EX_TOOLWINDOW;
+        ex = _interactive ? ex & ~NativeMethods.WS_EX_NOACTIVATE : ex | NativeMethods.WS_EX_NOACTIVATE;
+        NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);
+        NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ex);
+        PositionOnMonitor(Settings.Current.MonitorDevice);
+    }
+
     private void PositionOnMonitor(string? device)
     {
+        if (_reduced) return;     // réduite : on ne la ramène pas sur l'écran (changement d'écran, DPI...)
         _monitor = MonitorService.Resolve(device);
         NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST,
             _monitor.X, _monitor.Y, _monitor.Width, _monitor.Height,

@@ -9,6 +9,7 @@
     <AssemblyName>Minidisplay</AssemblyName>
     <RootNamespace>Minidisplay</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\minidisplay.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
@@ -16,6 +17,11 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <!-- Icône de l'exécutable et de la fenêtre (bouton dans la barre des tâches Windows quand l'application est réduite) -->
+  <ItemGroup>
+    <Resource Include="Assets\minidisplay.ico" />
   </ItemGroup>
 
   <!-- Le service des températures est compilé avec l'application et copié dans le sous-dossier Sensors de la sortie :

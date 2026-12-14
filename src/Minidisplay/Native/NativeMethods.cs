@@ -11,6 +11,8 @@ internal static class NativeMethods
     public const long WS_EX_NOACTIVATE = 0x08000000;
 
     public const uint GW_OWNER = 4;
+    public const int SW_HIDE = 0;
+    public const int SW_SHOWMINNOACTIVE = 7;
     public const int SW_MINIMIZE = 6;
     public const int SW_RESTORE = 9;
     public const uint WM_CLOSE = 0x0010;
