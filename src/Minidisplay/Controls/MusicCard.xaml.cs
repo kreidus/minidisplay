@@ -87,11 +87,8 @@ public partial class MusicCard : UserControl
     {
         try
         {
-            // Le profil (connexion Google comprise) est conservé entre deux lancements
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Minidisplay", "WebView2");
-            // --disable-gpu : pas de processus graphique accéléré (≈ 100 Mo économisés), inutile pour ce lecteur
-            var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-gpu");
-            var env = await CoreWebView2Environment.CreateAsync(null, dir, options);
+            // Le profil (connexion Google comprise) est conservé entre deux lancements ; l'environnement est partagé avec Discord
+            var env = await Services.WebEnvironment.GetAsync();
             await Web.EnsureCoreWebView2Async(env);
 
             var core = Web.CoreWebView2;

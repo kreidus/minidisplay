@@ -25,7 +25,14 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         TaskbarList.ItemsSource = _taskbar.Items;
-        MusicModule.BrowseModeChanged += SetInteractive;
+        // La fenêtre ne prend jamais le focus, sauf pour le mode « Parcourir » de la musique ou pour taper dans Discord
+        MusicModule.BrowseModeChanged += on => { _musicBrowse = on; UpdateInteractive(); };
+        DiscordModule.TypingStarted += () =>
+        {
+            if (_discordTyping) return;      // déjà actif : on ne reprend pas le focus à chaque clic
+            _discordTyping = true; UpdateInteractive(); DiscordModule.FocusWeb();
+        };
+        Deactivated += (_, _) => { if (_discordTyping) { _discordTyping = false; UpdateInteractive(); } };
         AppList.ItemsSource = _apps;
         SafeAreas.Visibility = Settings.Current.ShowSafeAreas ? Visibility.Visible : Visibility.Collapsed;
 
@@ -70,6 +77,10 @@ public partial class MainWindow : Window
     /// En temps normal la fenêtre ne prend jamais le focus (elle ne perturbe pas l'écran de travail).
     /// En mode « Parcourir » du lecteur web, elle doit pouvoir le prendre pour la saisie clavier (connexion, recherche).
     /// </summary>
+    private bool _musicBrowse;
+    private bool _discordTyping;
+    private void UpdateInteractive() => SetInteractive(_musicBrowse || _discordTyping);
+
     private void SetInteractive(bool interactive)
     {
         _interactive = interactive;

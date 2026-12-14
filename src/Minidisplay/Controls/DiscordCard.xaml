@@ -1,0 +1,59 @@
+<UserControl x:Class="Minidisplay.Controls.DiscordCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf">
+    <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+            CornerRadius="12" Padding="8,6,8,8">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="34"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Barre du haut : titre, messages non lus, dernière notification, contrôles vocaux.
+                 (Le client web est une fenêtre native : rien de WPF ne peut se superposer à lui, d'où cette barre dédiée.) -->
+            <Grid Grid.Row="0" Margin="6,0,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="DISCORD" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                    <Border x:Name="UnreadPill" Visibility="Collapsed" Margin="8,0,0,0" MinWidth="20" Height="18" CornerRadius="9" Padding="6,0"
+                            Background="#F04747" VerticalAlignment="Center">
+                        <TextBlock x:Name="UnreadText" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- Dernière notification (disparaît après quelques secondes) -->
+                <Border x:Name="NotifBar" Grid.Column="1" Visibility="Collapsed" Margin="14,3" Padding="10,0" CornerRadius="8"
+                        Background="{DynamicResource Card2Brush}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Glyph}" FontSize="13" Text="&#xE8BD;" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="NotifText" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxWidth="560"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Contrôles vocaux (actifs quand l'interface les expose) -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="MicButton" Style="{StaticResource FlyoutButton}" Height="30" Width="34" Padding="0"
+                            IsEnabled="False" Click="Mic_Click" ToolTip="Couper le micro">
+                        <TextBlock x:Name="MicGlyph" Style="{StaticResource Glyph}" FontSize="15" Text="&#xE720;" HorizontalAlignment="Center"/>
+                    </Button>
+                    <Button x:Name="DeafButton" Style="{StaticResource FlyoutButton}" Height="30" Width="34" Padding="0"
+                            IsEnabled="False" Click="Deaf_Click" ToolTip="Couper le casque">
+                        <TextBlock x:Name="DeafGlyph" Style="{StaticResource Glyph}" FontSize="15" Text="&#xE95F;" HorizontalAlignment="Center"/>
+                    </Button>
+                    <Button x:Name="LeaveButton" Style="{StaticResource FlyoutButton}" Height="30" Width="34" Padding="0"
+                            Visibility="Collapsed" Click="Leave_Click" ToolTip="Quitter le salon vocal">
+                        <TextBlock Style="{StaticResource Glyph}" FontSize="15" Text="&#xE778;" Foreground="#F04747" HorizontalAlignment="Center"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <wv2:WebView2 x:Name="Web" Grid.Row="1" Margin="0,4,0,0"/>
+        </Grid>
+    </Border>
+</UserControl>

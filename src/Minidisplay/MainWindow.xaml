@@ -31,17 +31,8 @@
             <!-- 25 % : YouTube Music -->
             <c:MusicCard x:Name="MusicModule" Grid.Column="0"/>
 
-            <!-- 50 % : Discord (espace réservé) -->
-            <Border Grid.Column="2" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12">
-                <Grid>
-                    <Rectangle Margin="14" RadiusX="8" RadiusY="8" StrokeThickness="1.5" StrokeDashArray="4 4" Stroke="{DynamicResource MutedBrush}" Opacity="0.35"/>
-                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                        <TextBlock Text="DISCORD" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="Module à venir" FontSize="22" FontWeight="Bold" Margin="0,6,0,2" HorizontalAlignment="Center"/>
-                        <TextBlock Text="Salon vocal, participants, micro / casque" FontSize="13" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
+            <!-- 50 % : Discord (client web) -->
+            <c:DiscordCard x:Name="DiscordModule" Grid.Column="2"/>
 
             <!-- 25 % : Système -->
             <c:SystemCard x:Name="SystemModule" Grid.Column="4"/>
