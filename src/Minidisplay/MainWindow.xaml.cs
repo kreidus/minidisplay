@@ -1,0 +1,512 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Minidisplay.Models;
+using Minidisplay.Native;
+using Minidisplay.Services;
+
+namespace Minidisplay;
+
+public partial class MainWindow : Window
+{
+    private readonly TaskbarService _taskbar = new();
+    private readonly ObservableCollection<StartAppVm> _apps = new();
+    private bool _appsLoaded;
+    private IntPtr _hwnd;
+    private IntPtr _foregroundAtOpen;
+    private DateTime _flyoutClosedAt = DateTime.MinValue;
+    private MonitorInfo _monitor = MonitorService.Resolve(Settings.Current.MonitorDevice);
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        TaskbarList.ItemsSource = _taskbar.Items;
+        MusicModule.BrowseModeChanged += SetInteractive;
+        AppList.ItemsSource = _apps;
+        SafeAreas.Visibility = Settings.Current.ShowSafeAreas ? Visibility.Visible : Visibility.Collapsed;
+
+        var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        clock.Tick += (_, _) => UpdateClock();
+        clock.Start();
+        UpdateClock();
+
+        var refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        refresh.Tick += (_, _) =>
+        {
+            _taskbar.Refresh(_hwnd);
+            // Le menu se ferme dès qu'une autre fenêtre prend le focus
+            if (Flyout.IsOpen && NativeMethods.GetForegroundWindow() != _foregroundAtOpen) Flyout.IsOpen = false;
+        };
+        refresh.Start();
+
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) =>
+            Dispatcher.BeginInvoke(() => PositionOnMonitor(Settings.Current.MonitorDevice));
+
+        // Au démarrage : le service des températures et ses composants (pilote PawnIO, bibliothèque) sont-ils à jour ? Pastille sur le bouton options sinon.
+        _ = StartupSensorsCheckAsync();
+    }
+
+    // ---------- Fenêtre plein écran sur l'écran cible ----------
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hwnd = new WindowInteropHelper(this).Handle;
+
+        // Pas d'activation au clic, pas d'entrée dans Alt+Tab
+        var ex = (long)NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE);
+        ex |= NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
+        NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ex);
+
+        PositionOnMonitor(Settings.Current.MonitorDevice);
+        _taskbar.Refresh(_hwnd);
+    }
+
+    /// <summary>
+    /// En temps normal la fenêtre ne prend jamais le focus (elle ne perturbe pas l'écran de travail).
+    /// En mode « Parcourir » du lecteur web, elle doit pouvoir le prendre pour la saisie clavier (connexion, recherche).
+    /// </summary>
+    private void SetInteractive(bool interactive)
+    {
+        var ex = (long)NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE);
+        ex = interactive ? ex & ~NativeMethods.WS_EX_NOACTIVATE : ex | NativeMethods.WS_EX_NOACTIVATE;
+        NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ex);
+        if (interactive) TaskbarService.ActivateWindow(_hwnd);
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        // WPF vient de redimensionner la fenêtre : on la remet au pixel près
+        Dispatcher.BeginInvoke(() => PositionOnMonitor(_monitor.Device));
+    }
+
+    private void PositionOnMonitor(string? device)
+    {
+        _monitor = MonitorService.Resolve(device);
+        NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST,
+            _monitor.X, _monitor.Y, _monitor.Width, _monitor.Height,
+            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+        ApplyScale();
+    }
+
+    /// <summary>Le contenu est dessiné en pixels physiques : on annule la mise à l'échelle DPI de WPF.</summary>
+    private void ApplyScale()
+    {
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        Root.Width = _monitor.Width;
+        Root.Height = _monitor.Height;
+        Root.LayoutTransform = new ScaleTransform(1 / scale, 1 / scale);
+        FlyoutRoot.LayoutTransform = new ScaleTransform(1 / scale, 1 / scale);
+    }
+
+    // ---------- Horloge ----------
+
+    private void UpdateClock()
+    {
+        var now = DateTime.Now;
+        ClockTime.Text = now.ToString("HH:mm");
+        ClockDate.Text = now.ToString("ddd dd/MM/yyyy");
+    }
+
+    // ---------- Barre des tâches ----------
+
+    private void Item_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is TaskbarItem item)
+        {
+            _taskbar.Click(item);
+            Dispatcher.BeginInvoke(() => _taskbar.Refresh(_hwnd), DispatcherPriority.Background);
+        }
+    }
+
+    private void Item_RightUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not TaskbarItem item) return;
+        e.Handled = true;
+
+        var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+
+        foreach (var w in item.Windows)
+        {
+            var title = w.Title.Length > 60 ? w.Title[..60] + "…" : w.Title;
+            var mi = new MenuItem { Header = title };
+            var handle = w.Handle;
+            mi.Click += (_, _) => TaskbarService.ActivateWindow(handle);
+            menu.Items.Add(mi);
+        }
+        if (item.IsRunning) menu.Items.Add(new Separator());
+
+        if (item.PinEntry != null)
+        {
+            var pin = new MenuItem { Header = item.IsPinned ? "Désépingler de la barre" : "Épingler à la barre" };
+            pin.Click += (_, _) => _taskbar.TogglePin(item, _hwnd);
+            menu.Items.Add(pin);
+        }
+        if (item.IsRunning)
+        {
+            var close = new MenuItem { Header = item.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Fermer la fenêtre" };
+            close.Click += (_, _) => TaskbarService.CloseWindows(item);
+            menu.Items.Add(close);
+        }
+        if (menu.Items.Count > 0) menu.IsOpen = true;
+    }
+
+    // ---------- Menu d'options ----------
+
+    private void OptionsButton_Click(object sender, RoutedEventArgs e)
+    {
+        // Un clic sur le bouton alors que le menu est ouvert le referme : on ne le rouvre pas aussitôt
+        if (Flyout.IsOpen || (DateTime.Now - _flyoutClosedAt).TotalMilliseconds < 250) return;
+
+        ShowMainPage();
+        _foregroundAtOpen = NativeMethods.GetForegroundWindow();
+        Flyout.IsOpen = true;
+    }
+
+    private void Flyout_Closed(object? sender, EventArgs e) => _flyoutClosedAt = DateTime.Now;
+
+    private void ShowMainPage()
+    {
+        PagePicker.Visibility = Visibility.Collapsed;
+        PageSensors.Visibility = Visibility.Collapsed;
+        PageMain.Visibility = Visibility.Visible;
+        _ = RefreshSensorsStateAsync();
+        SafeCheck.Visibility = SafeAreas.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        ScreenList.Visibility = Visibility.Collapsed;
+        ScreenChevron.Text = "\uE70D";
+    }
+
+    private void SafeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = SafeAreas.Visibility != Visibility.Visible;
+        SafeAreas.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        SafeCheck.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        Settings.Current.ShowSafeAreas = on;
+        Settings.Current.Save();
+    }
+
+    private void ScreenToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool open = ScreenList.Visibility != Visibility.Visible;
+        ScreenList.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        ScreenChevron.Text = open ? "\uE70E" : "\uE70D";
+        if (open) BuildScreenList();
+    }
+
+    private void BuildScreenList()
+    {
+        ScreenList.Children.Clear();
+        foreach (var mon in MonitorService.GetAll())
+        {
+            var device = mon.Device;
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            if (mon.Device == _monitor.Device)
+                row.Children.Add(new TextBlock { Text = "\uE73E", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("AccentBrush") });
+            var label = new TextBlock { Text = mon.ToString(), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(label, 1);
+            row.Children.Add(label);
+
+            var btn = new Button { Style = (Style)FindResource("FlyoutButton"), Height = 34, Content = row };
+            btn.Click += (_, _) =>
+            {
+                Settings.Current.MonitorDevice = device;
+                Settings.Current.Save();
+                PositionOnMonitor(device);
+                BuildScreenList();
+            };
+            ScreenList.Children.Add(btn);
+        }
+    }
+
+    private void Quit_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+
+    // ---------- Service des températures ----------
+
+    private enum SensorsMode { Install, Update, Uninstall }
+
+    private static readonly Brush UpdateBrush = new SolidColorBrush(Color.FromRgb(0xF5, 0xA5, 0x24));
+
+    private SensorServiceState _sensorsState = SensorServiceState.NotInstalled;
+    private bool _sensorsUpdate;
+    private ComponentStatus? _components;
+    private bool _componentsChecking;
+    private bool _sensorsBusy;
+
+    /// <summary>Une mise à jour est à faire : le service lui-même ou le pilote PawnIO.</summary>
+    private bool AnySensorsUpdate => _sensorsUpdate || (_components?.PawnIoUpdate ?? false);
+
+    /// <summary>Action principale de la page : installer, mettre à jour, ou désinstaller si tout est à jour.</summary>
+    private SensorsMode PrimaryMode =>
+        _sensorsState == SensorServiceState.NotInstalled ? SensorsMode.Install
+        : _sensorsUpdate ? SensorsMode.Update
+        : SensorsMode.Uninstall;
+
+    /// <summary>
+    /// Lit l'état du service et compare sa version à celle livrée avec l'application (rapide, refait à l'ouverture du menu).
+    /// </summary>
+    private async Task RefreshSensorsStateAsync()
+    {
+        var (state, update) = await Task.Run(() =>
+        {
+            var s = SensorServiceInstaller.GetState();
+            return (s, SensorServiceInstaller.UpdateAvailable(s));
+        });
+        _sensorsState = state;
+        _sensorsUpdate = update;
+        if (state == SensorServiceState.NotInstalled) _components = null;
+        ApplySensorsIndicators();
+    }
+
+    /// <summary>
+    /// Vérifie les composants du service (pilote PawnIO via winget, bibliothèque LibreHardwareMonitor via NuGet).
+    /// Plus lent (réseau) : fait au démarrage et à l'ouverture de la page, jamais en bloquant l'interface. N'installe rien.
+    /// </summary>
+    private async Task RefreshComponentsAsync()
+    {
+        if (_componentsChecking || _sensorsState == SensorServiceState.NotInstalled) return;
+        _componentsChecking = true;
+        try
+        {
+            _components = await Task.Run(SensorServiceInstaller.CheckComponents);
+        }
+        finally { _componentsChecking = false; }
+        ApplySensorsIndicators();
+        if (PageSensors.Visibility == Visibility.Visible) UpdateSensorsPage();
+    }
+
+    /// <summary>Au démarrage de Minidisplay : service à jour ? pilote à jour ?</summary>
+    private async Task StartupSensorsCheckAsync()
+    {
+        await RefreshSensorsStateAsync();
+        await RefreshComponentsAsync();
+    }
+
+    /// <summary>Texte de l'entrée du menu et pastille orange sur le bouton options.</summary>
+    private void ApplySensorsIndicators()
+    {
+        bool update = AnySensorsUpdate;
+        SensorsStatus.Text = update ? "Mise à jour" : _sensorsState switch
+        {
+            SensorServiceState.Running => "Actif",
+            SensorServiceState.Stopped => "Arrêté",
+            _ => "Non installé"
+        };
+        if (update) SensorsStatus.Foreground = UpdateBrush;
+        else SensorsStatus.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        OptionsBadge.Visibility = update ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void SensorsEntry_Click(object sender, RoutedEventArgs e)
+    {
+        PageMain.Visibility = Visibility.Collapsed;
+        PageSensors.Visibility = Visibility.Visible;
+        SensorsResult.Visibility = Visibility.Collapsed;
+        await RefreshSensorsStateAsync();
+        UpdateSensorsPage();
+        _ = RefreshComponentsAsync();                 // affiche « vérification en cours… » puis le résultat
+    }
+
+    private static string Fmt(Version? v) => v == null ? "?" : $"{v.Major}.{v.Minor}.{Math.Max(v.Build, 0)}";
+
+    /// <summary>Lignes d'état des composants (pilote, bibliothèque).</summary>
+    private string ComponentsText()
+    {
+        if (_sensorsState == SensorServiceState.NotInstalled) return "";
+        if (_components == null) return _componentsChecking ? "Vérification des composants…" : "";
+
+        var c = _components;
+        string pawn = c.PawnIoInstalled == null
+            ? "Pilote PawnIO : non détecté (la température du processeur ne sera pas lue)."
+            : c.PawnIoUpdate
+                ? $"Pilote PawnIO : {c.PawnIoInstalled} → {c.PawnIoAvailable} disponible."
+                : $"Pilote PawnIO : {c.PawnIoInstalled}, à jour.";
+        string lib = c.LibraryBundled == null
+            ? ""
+            : c.LibraryUpdate
+                ? $"\nBibliothèque LibreHardwareMonitor : {c.LibraryBundled}, version {c.LibraryLatest} disponible (à intégrer dans une prochaine version de Minidisplay)."
+                : c.LibraryLatest == null
+                    ? $"\nBibliothèque LibreHardwareMonitor : {c.LibraryBundled} (vérification en ligne impossible)."
+                    : $"\nBibliothèque LibreHardwareMonitor : {c.LibraryBundled}, à jour.";
+        return pawn + lib;
+    }
+
+    private void UpdateSensorsPage()
+    {
+        SensorsAction2.Visibility = Visibility.Collapsed;
+        SensorsActionPawn.Visibility = (_components?.PawnIoUpdate ?? false) && _sensorsState != SensorServiceState.NotInstalled
+            ? Visibility.Visible : Visibility.Collapsed;
+        SensorsComponents.Text = ComponentsText();
+        SensorsComponents.Visibility = SensorsComponents.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        switch (PrimaryMode)
+        {
+            case SensorsMode.Install:
+                SensorsInfo.Text = "Installe un service Windows (compte système) qui lit les températures CPU et GPU, plus le pilote open source PawnIO via winget. Windows demandera une autorisation administrateur. Minidisplay reste en mode normal.";
+                SensorsActionGlyph.Text = "";
+                SensorsActionText.Text = "Installer le service";
+                SensorsAction.IsEnabled = SensorServiceInstaller.SourceAvailable;
+                if (!SensorServiceInstaller.SourceAvailable)
+                    ShowSensorsResult("Fichiers du service introuvables : recompile l'application.", error: true);
+                break;
+
+            case SensorsMode.Update:
+                SensorsInfo.Text = $"Une nouvelle version du service est disponible ({Fmt(SensorServiceInstaller.InstalledVersion)} → {Fmt(SensorServiceInstaller.BundledVersion)}). La mise à jour redémarre le service et demande une autorisation administrateur.";
+                SensorsActionGlyph.Text = "";
+                SensorsActionText.Text = "Mettre à jour le service";
+                SensorsAction.IsEnabled = true;
+                SensorsAction2.Visibility = Visibility.Visible;
+                break;
+
+            default:
+                SensorsInfo.Text = (_sensorsState == SensorServiceState.Running
+                    ? "Le service est actif : les températures CPU et GPU s'affichent dans le module Système. "
+                    : "Le service est installé mais arrêté. Redémarre le PC ou désinstalle-le puis réinstalle-le. ")
+                    + $"Version {Fmt(SensorServiceInstaller.InstalledVersion)}, à jour.";
+                SensorsActionGlyph.Text = "";
+                SensorsActionText.Text = "Désinstaller le service";
+                SensorsAction.IsEnabled = true;
+                break;
+        }
+    }
+
+    private void ShowSensorsResult(string text, bool error)
+    {
+        SensorsResult.Text = text;
+        SensorsResult.Foreground = (Brush)FindResource(error ? "AccentBrush" : "TextBrush");
+        SensorsResult.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void SensorsAction_Click(object sender, RoutedEventArgs e) => await RunSensorsAsync(PrimaryMode);
+
+    private async void SensorsAction2_Click(object sender, RoutedEventArgs e) => await RunSensorsAsync(SensorsMode.Uninstall);
+
+    private async void SensorsActionPawn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sensorsBusy) return;
+        _sensorsBusy = true;
+        SensorsAction.IsEnabled = SensorsAction2.IsEnabled = SensorsActionPawn.IsEnabled = false;
+        SensorsActionPawnText.Text = "Mise à jour du pilote en cours…";
+        ShowSensorsResult("Valide la fenêtre d'autorisation de Windows. Le service est arrêté puis relancé pendant la mise à jour.", error: false);
+
+        var (ok, message) = await SensorServiceInstaller.UpdatePawnIoAsync();
+        _components = null;
+        await RefreshSensorsStateAsync();
+        _sensorsBusy = false;
+        SensorsAction.IsEnabled = SensorsAction2.IsEnabled = SensorsActionPawn.IsEnabled = true;
+        SensorsActionPawnText.Text = "Mettre à jour le pilote PawnIO";
+
+        ReopenSensorsPage();
+        UpdateSensorsPage();
+        string head = ok ? "Pilote PawnIO mis à jour. Le service a été relancé." : "La mise à jour du pilote a échoué.";
+        ShowSensorsResult(string.IsNullOrEmpty(message) ? head : head + "\n" + message, error: !ok);
+        _ = RefreshComponentsAsync();                 // recontrôle les versions après la mise à jour
+    }
+
+    /// <summary>La fenêtre d'autorisation de Windows a pu fermer le menu : on le rouvre sur la page du service.</summary>
+    private void ReopenSensorsPage()
+    {
+        if (Flyout.IsOpen) return;
+        PageMain.Visibility = Visibility.Collapsed;
+        PagePicker.Visibility = Visibility.Collapsed;
+        PageSensors.Visibility = Visibility.Visible;
+        _foregroundAtOpen = NativeMethods.GetForegroundWindow();
+        Flyout.IsOpen = true;
+    }
+
+    private async Task RunSensorsAsync(SensorsMode mode)
+    {
+        if (_sensorsBusy) return;
+        _sensorsBusy = true;
+
+        // Installer et mettre à jour font la même chose côté système : arrêt, copie, recréation et démarrage du service
+        bool install = mode != SensorsMode.Uninstall;
+        SensorsAction.IsEnabled = SensorsAction2.IsEnabled = SensorsActionPawn.IsEnabled = false;
+        SensorsActionGlyph.Text = "";
+        SensorsActionText.Text = mode switch
+        {
+            SensorsMode.Install => "Installation en cours…",
+            SensorsMode.Update => "Mise à jour en cours…",
+            _ => "Désinstallation en cours…"
+        };
+        ShowSensorsResult("Valide la fenêtre d'autorisation de Windows. Cela peut prendre une minute.", error: false);
+
+        var (ok, message) = await SensorServiceInstaller.RunElevatedAsync(install);
+        await RefreshSensorsStateAsync();
+        _sensorsBusy = false;
+        SensorsAction2.IsEnabled = SensorsActionPawn.IsEnabled = true;
+
+        ReopenSensorsPage();
+        UpdateSensorsPage();
+        string head = (ok, mode) switch
+        {
+            (true, SensorsMode.Install) => "Service installé. Les températures apparaissent dans quelques secondes.",
+            (true, SensorsMode.Update) => "Service mis à jour. Les températures reviennent dans quelques secondes.",
+            (true, _) => "Service désinstallé.",
+            (false, SensorsMode.Install) => "L'installation a échoué.",
+            (false, SensorsMode.Update) => "La mise à jour a échoué.",
+            _ => "La désinstallation a échoué."
+        };
+        ShowSensorsResult(string.IsNullOrEmpty(message) ? head : head + "\n" + message, error: !ok);
+        _ = RefreshComponentsAsync();
+    }
+
+    // ---------- Épingler une application ----------
+
+    private async void PinApp_Click(object sender, RoutedEventArgs e)
+    {
+        PageMain.Visibility = Visibility.Collapsed;
+        PagePicker.Visibility = Visibility.Visible;
+        if (_appsLoaded) return;
+        _appsLoaded = true;
+
+        var list = await Task.Run(StartMenuApps.List);
+        foreach (var a in list) _apps.Add(a);
+
+        // Les icônes sont chargées en arrière-plan pour ne pas figer le menu
+        _ = Task.Run(() =>
+        {
+            foreach (var a in list)
+            {
+                var icon = IconHelper.FromPath(a.Path);
+                Dispatcher.BeginInvoke(() => a.Icon = icon);
+            }
+        });
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e) => ShowMainPage();
+
+    private void AppItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is StartAppVm app) PinPath(app.Path);
+    }
+
+    private void Browse_Click(object sender, RoutedEventArgs e)
+    {
+        Flyout.IsOpen = false;
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Épingler une application",
+            Filter = "Applications et raccourcis (*.exe;*.lnk)|*.exe;*.lnk|Tous les fichiers (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true) PinPath(dlg.FileName);
+    }
+
+    private void PinPath(string path)
+    {
+        string entry = path;
+        if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            var target = StartMenuApps.ResolveTarget(path);
+            if (!string.IsNullOrEmpty(target) && File.Exists(target)) entry = target;   // sinon on épingle le raccourci
+        }
+        _taskbar.Pin(entry, _hwnd);
+        Flyout.IsOpen = false;
+    }
+}

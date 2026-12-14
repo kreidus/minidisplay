@@ -1,0 +1,136 @@
+<UserControl x:Class="Minidisplay.Controls.MusicCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+             xmlns:c="clr-namespace:Minidisplay.Controls">
+    <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+            CornerRadius="12" Padding="14,8,14,14">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="34"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Barre du haut : titre du module + navigation -->
+            <Grid Grid.Row="0">
+                <TextBlock Text="YOUTUBE MUSIC" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedBrush}"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <!-- Volume : mute + pourcentage (ouvre le slider vertical) -->
+                    <Button x:Name="MuteButton" Style="{StaticResource FlyoutButton}" Height="30" Width="34" Padding="0"
+                            IsEnabled="False" Click="Mute_Click" ToolTip="Couper le son">
+                        <TextBlock x:Name="MuteGlyph" Style="{StaticResource Glyph}" FontSize="15" Text="&#xE767;" HorizontalAlignment="Center"/>
+                    </Button>
+                    <Button x:Name="VolButton" Style="{StaticResource FlyoutButton}" Height="30" Padding="8,0"
+                            IsEnabled="False" Click="VolButton_Click" ToolTip="Volume">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="VolText" FontSize="13" Text="–" VerticalAlignment="Center" MinWidth="30" TextAlignment="Right"/>
+                            <TextBlock Style="{StaticResource Glyph}" FontSize="10" Text="&#xE70E;" Margin="5,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BackNavButton" Style="{StaticResource FlyoutButton}" Height="30" Width="34" Padding="0"
+                            Visibility="Collapsed" Click="BackNav_Click" ToolTip="Page précédente">
+                        <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE72B;" HorizontalAlignment="Center"/>
+                    </Button>
+                    <Button x:Name="ToggleButton" Style="{StaticResource FlyoutButton}" Height="30" Padding="10,0" Click="Toggle_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="ToggleGlyph" Style="{StaticResource Glyph}" FontSize="14" Text="&#xE721;" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="ToggleText" FontSize="13" VerticalAlignment="Center" Text="Parcourir"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <!-- Vue « lecture en cours » (interface Minidisplay) -->
+                <Grid x:Name="PlayerView">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Pochette : carrée, centrée, la plus grande possible dans la hauteur disponible (Viewbox = proportions conservées) -->
+                    <Viewbox Grid.Row="0" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Border Width="400" Height="400" CornerRadius="26" Background="{DynamicResource Card2Brush}">
+                            <Grid>
+                                <TextBlock x:Name="ArtGlyph" Style="{StaticResource Glyph}" FontSize="120" Text="&#xEC4F;"
+                                           Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
+                                <Border CornerRadius="26">
+                                    <Border.Background>
+                                        <ImageBrush x:Name="ArtBrush" Stretch="UniformToFill"/>
+                                    </Border.Background>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Viewbox>
+
+                    <!-- Progression (clic pour se déplacer dans le titre) -->
+                    <Grid Grid.Row="1" Margin="0,6,0,0" Height="20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="40"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PosText" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                        <Grid x:Name="BarHit" Grid.Column="1" Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Bar_MouseUp">
+                            <Border Height="5" CornerRadius="2.5" Background="{DynamicResource Card2Brush}"/>
+                            <Border x:Name="BarFill" Height="5" CornerRadius="2.5" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" Width="0"/>
+                        </Grid>
+                        <TextBlock x:Name="DurText" Grid.Column="2" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{DynamicResource MutedBrush}"/>
+                    </Grid>
+
+                    <!-- Texte à gauche (titre et artiste défilent séparément s'ils sont trop longs), contrôles réduits à droite -->
+                    <Grid Grid.Row="2" Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                            <c:MarqueeText x:Name="TitleText" FontSize="20" FontWeight="Bold"/>
+                            <c:MarqueeText x:Name="ArtistText" FontSize="15" Margin="0,1,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="PrevButton" Style="{StaticResource RoundButton}" Width="38" Height="38" Margin="2,0" Click="Prev_Click">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="16" Text="&#xE892;"/>
+                            </Button>
+                            <Button x:Name="PlayButton" Style="{StaticResource RoundButton}" Width="46" Height="46" Margin="2,0" Background="{DynamicResource AccentBrush}" Click="Play_Click">
+                                <TextBlock x:Name="PlayGlyph" Style="{StaticResource Glyph}" FontSize="19" Foreground="White" Text="&#xE768;"/>
+                            </Button>
+                            <Button x:Name="NextButton" Style="{StaticResource RoundButton}" Width="38" Height="38" Margin="2,0" Click="Next_Click">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="16" Text="&#xE893;"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+
+                <!-- Lecteur web : réduit à 2x2 px en vue « lecture en cours » (il continue de jouer), plein cadre en mode « Parcourir » -->
+                <wv2:WebView2 x:Name="Web" Width="2" Height="2" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
+            </Grid>
+
+            <!-- Slider vertical de volume (s'ouvre sous le bouton de pourcentage) -->
+            <Popup x:Name="VolPopup" PlacementTarget="{Binding ElementName=VolButton}" Placement="Bottom"
+                   HorizontalOffset="-14" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
+                   Closed="VolPopup_Closed">
+                <Border Margin="12" Width="56" Height="200" CornerRadius="8" Padding="0,12"
+                        Background="{DynamicResource FlyoutBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.5"/>
+                    </Border.Effect>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="VolPopupText" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource TextBrush}" Text="–"/>
+                        <Slider x:Name="VolSlider" Grid.Row="1" Style="{StaticResource VolSlider}" HorizontalAlignment="Center"
+                                Margin="0,10,0,0" ValueChanged="VolSlider_ValueChanged"/>
+                    </Grid>
+                </Border>
+            </Popup>
+        </Grid>
+    </Border>
+</UserControl>

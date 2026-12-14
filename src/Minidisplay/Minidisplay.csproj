@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Minidisplay</AssemblyName>
+    <RootNamespace>Minidisplay</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>x64</PlatformTarget>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <!-- Le service des températures est compilé avec l'application et copié dans le sous-dossier Sensors de la sortie :
+       c'est de là que le menu des options l'installe. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Minidisplay.Sensors\Minidisplay.Sensors.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Target Name="BundleSensorsService" AfterTargets="Build">
+    <ItemGroup>
+      <SensorsFiles Include="..\Minidisplay.Sensors\bin\$(Configuration)\net8.0-windows\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SensorsFiles)" DestinationFiles="@(SensorsFiles->'$(OutDir)Sensors\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>
+

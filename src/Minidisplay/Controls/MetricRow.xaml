@@ -1,0 +1,32 @@
+<UserControl x:Class="Minidisplay.Controls.MetricRow"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Libellé + température -->
+        <Grid Grid.Row="0">
+            <TextBlock x:Name="TitleText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,70,0"/>
+            <TextBlock x:Name="TempText" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource MutedBrush}"
+                       Text="–°C" ToolTip="Température non disponible sur ce PC sans pilote ni droits administrateur"/>
+        </Grid>
+
+        <!-- Valeur principale + détail -->
+        <Grid Grid.Row="1" Margin="0,2,0,0">
+            <TextBlock x:Name="ValueText" FontSize="30" FontWeight="Bold" HorizontalAlignment="Left" Text="–"/>
+            <TextBlock x:Name="DetailText" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,5"
+                       Foreground="{DynamicResource MutedBrush}"/>
+        </Grid>
+
+        <!-- Historique (60 dernières secondes) -->
+        <Grid x:Name="Chart" Grid.Row="2" Margin="0,6,0,0" ClipToBounds="True" SizeChanged="Chart_SizeChanged">
+            <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource LineBrush}"/>
+            <Polygon x:Name="Area" Opacity="0.18"/>
+            <Polyline x:Name="Line" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Grid>
+    </Grid>
+</UserControl>

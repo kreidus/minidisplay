@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Minidisplay 1920x450 - maquette</title>
+<style>
+  :root {
+    --bg: #0b0b0e; --card: #17181d; --card2: #1f2027; --text: #f2f3f5; --muted: #8b8f9a;
+    --accent: #5b8cff; --ok: #3ecf8e; --warn: #f5a524; --hot: #ff5d5d; --line: #2a2c35;
+    --taskbar: rgba(32,32,38,.95);
+  }
+  html.light {
+    --bg: #e9ebf0; --card: #ffffff; --card2: #f1f2f6; --text: #14151a; --muted: #6a6e7a;
+    --accent: #2f64e8; --line: #d9dbe3; --taskbar: rgba(243,243,247,.95);
+  }
+  @media (prefers-color-scheme: light) {
+    html:not(.dark) { --bg: #e9ebf0; --card: #fff; --card2: #f1f2f6; --text: #14151a; --muted: #6a6e7a; --accent: #2f64e8; --line: #d9dbe3; --taskbar: rgba(243,243,247,.95); }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #000; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: var(--text); overflow: hidden; }
+  #scaler { transform-origin: 0 0; width: 1920px; height: 450px; position: relative; }
+  #screen { width: 1920px; height: 450px; background: var(--bg); position: relative; overflow: hidden; }
+
+  /* zone widgets : y=10 -> 394 (la barre native commence a y=402) */
+  #widgets { position: absolute; left: 16px; right: 16px; top: 10px; height: 384px; display: grid; grid-template-columns: 540px 1fr 540px; gap: 16px; }
+  .card { background: var(--card); border-radius: 12px; padding: 18px 20px; border: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .card h2 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; margin-right: 8px; }
+
+  /* Discord */
+  .users { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; align-content: start; }
+  .user { background: var(--card2); border-radius: 10px; padding: 10px; display: flex; align-items: center; gap: 12px; height: 62px; }
+  .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; flex: none; }
+  .speaking { box-shadow: 0 0 0 3px var(--ok); }
+  .uname { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ustate { font-size: 12px; color: var(--muted); }
+  .btns { display: flex; gap: 10px; margin-top: 14px; }
+  .btn { flex: 1; height: 56px; border-radius: 10px; background: var(--card2); display: grid; place-items: center; font-size: 14px; font-weight: 600; border: 1px solid var(--line); }
+  .btn.danger { background: #c83a3a; color: #fff; border-color: transparent; }
+
+  /* Musique */
+  .music { flex-direction: row; gap: 28px; align-items: center; padding: 22px 28px; }
+  .art { width: 300px; height: 300px; border-radius: 14px; flex: none; background: linear-gradient(135deg, #ff4e50, #7b2ff7 60%, #1d2671); display: grid; place-items: center; font-size: 64px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .src { font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .title { font-size: 34px; font-weight: 700; line-height: 1.15; }
+  .artist { font-size: 20px; color: var(--muted); }
+  .bar { height: 6px; border-radius: 3px; background: var(--card2); margin-top: 26px; position: relative; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; border-radius: 3px; background: var(--accent); }
+  .times { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .ctrl { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 18px; }
+  .ctrl span { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--card2); font-size: 20px; }
+  .ctrl .play { width: 68px; height: 68px; background: var(--accent); color: #fff; font-size: 26px; }
+
+  /* Systeme */
+  .row { display: grid; grid-template-columns: 70px 1fr 120px; align-items: center; gap: 14px; height: 98px; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .lbl { font-size: 20px; font-weight: 700; }
+  .lbl small { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .meter { display: flex; flex-direction: column; gap: 8px; }
+  .track { height: 8px; border-radius: 4px; background: var(--card2); overflow: hidden; }
+  .track i { display: block; height: 100%; border-radius: 4px; }
+  .sub { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; }
+  .temp { font-size: 30px; font-weight: 700; text-align: right; }
+  .temp small { font-size: 14px; color: var(--muted); font-weight: 500; }
+
+  /* Barre des taches (emplacement de la vraie barre Windows 11, 48px) */
+  #taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; background: var(--taskbar); border-top: 1px solid var(--line); display: flex; align-items: center; padding: 0 16px; gap: 6px; }
+  #taskbar .tb { width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; position: relative; flex: none; }
+  #taskbar .tb:hover { background: var(--card2); }
+  #taskbar .tb.win { color: var(--accent); }
+  #taskbar .tb.opt { background: var(--card2); border: 1px solid var(--line); }
+  #taskbar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 8px; flex: none; }
+  #taskbar .app { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; }
+  #taskbar .tb.run::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 6px; height: 3px; margin-left: -3px; border-radius: 2px; background: var(--muted); }
+  #taskbar .tb.active { background: var(--card2); }
+  #taskbar .tb.active::after { width: 16px; margin-left: -8px; background: var(--accent); }
+  #taskbar .clock { margin-left: auto; padding: 0 12px; text-align: right; line-height: 1.15; flex: none; }
+  #taskbar .clock b { display: block; font-size: 20px; font-weight: 600; }
+  #taskbar .clock span { font-size: 12px; color: var(--muted); }
+
+  /* Zones de securite (coque) */
+  #safe { position: absolute; inset: 0; pointer-events: none; display: none; }
+  #safe.on { display: block; }
+  #safe .top { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: rgba(255,0,0,.55); }
+  #safe .c { position: absolute; width: 10px; height: 10px; background: rgba(255,0,0,.55); }
+  #hint { position: fixed; right: 8px; top: 8px; font-size: 12px; color: #aaa; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 4px; z-index: 9; }
+</style>
+</head>
+<body>
+<div id="hint">G : zones masquées &nbsp; T : thème &nbsp; 1 : taille réelle</div>
+<div id="scaler"><div id="screen">
+
+  <div id="widgets">
+
+    <section class="card">
+      <h2><span><i class="dot"></i>Discord · Salon Général</span><span>4 connectés</span></h2>
+      <div class="users">
+        <div class="user"><div class="av speaking" style="background:#5865f2">TJ</div><div><div class="uname">Thomas</div><div class="ustate">Parle…</div></div></div>
+        <div class="user"><div class="av" style="background:#e0556b">MA</div><div><div class="uname">Marie</div><div class="ustate">Micro coupé</div></div></div>
+        <div class="user"><div class="av" style="background:#2fa36b">LU</div><div><div class="uname">Lucas</div><div class="ustate">Connecté</div></div></div>
+        <div class="user"><div class="av" style="background:#c98a1b">SA</div><div><div class="uname">Sarah</div><div class="ustate">Connecté</div></div></div>
+      </div>
+      <div class="btns">
+        <div class="btn">Micro</div><div class="btn">Casque</div><div class="btn danger">Quitter</div>
+      </div>
+    </section>
+
+    <section class="card music">
+      <div class="art">♪</div>
+      <div class="meta">
+        <div class="src">YouTube Music</div>
+        <div class="title">Titre du morceau en cours de lecture</div>
+        <div class="artist">Nom de l'artiste · Album</div>
+        <div class="bar"><i></i></div>
+        <div class="times"><span>1:24</span><span>3:41</span></div>
+        <div class="ctrl"><span>⇄</span><span>⏮</span><span class="play">▶</span><span>⏭</span><span>♡</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span>Système</span><span>LibreHardwareMonitor</span></h2>
+      <div class="row">
+        <div class="lbl">CPU<small>i7</small></div>
+        <div class="meter"><div class="track"><i style="width:34%;background:var(--accent)"></i></div><div class="sub"><span>Charge 34 %</span><span>4,2 GHz</span></div></div>
+        <div class="temp">62<small>°C</small></div>
+      </div>
+      <div class="row">
+        <div class="lbl">GPU<small>RTX</small></div>
+        <div class="meter"><div class="track"><i style="width:71%;background:var(--warn)"></i></div><div class="sub"><span>Charge 71 %</span><span>VRAM 6,1 / 12 Go</span></div></div>
+        <div class="temp">74<small>°C</small></div>
+      </div>
+      <div class="row">
+        <div class="lbl">RAM<small>DDR5</small></div>
+        <div class="meter"><div class="track"><i style="width:58%;background:var(--ok)"></i></div><div class="sub"><span>18,6 / 32 Go</span><span>58 %</span></div></div>
+        <div class="temp">58<small>%</small></div>
+      </div>
+    </section>
+
+  </div>
+
+  <div id="taskbar">
+    <!-- Bouton Windows : ouvre le vrai menu Démarrer -->
+    <div class="tb win"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 4.5 11 3.4v8H3zM12 3.3 21 2v9.4h-9zM3 12.6h8v8L3 19.5zM12 12.6h9V22l-9-1.3z"/></svg></div>
+    <!-- Bouton options de l'application Minidisplay -->
+    <div class="tb opt"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></div>
+    <div class="sep"></div>
+    <!-- Applications épinglées / en cours -->
+    <div class="tb run active"><div class="app" style="background:#5865f2">D</div></div>
+    <div class="tb run"><div class="app" style="background:#ff2d2d">♪</div></div>
+    <div class="tb run"><div class="app" style="background:#2b7de9">E</div></div>
+    <div class="tb run"><div class="app" style="background:#0f9d58">X</div></div>
+    <div class="tb"><div class="app" style="background:#7a5cff">T</div></div>
+    <div class="tb"><div class="app" style="background:#e8a317">F</div></div>
+    <div class="clock"><b>14:32</b><span>lun. 14/12/2026</span></div>
+  </div>
+
+  <div id="safe" class="on">
+    <div class="top"></div>
+    <div class="c" style="left:0;top:0"></div><div class="c" style="right:0;top:0"></div>
+    <div class="c" style="left:0;bottom:0"></div><div class="c" style="right:0;bottom:0"></div>
+  </div>
+
+</div></div>
+<script>
+  const sc = document.getElementById('scaler');
+  let real = false;
+  function fit() { sc.style.transform = real ? 'none' : 'scale(' + (innerWidth / 1920) + ')'; }
+  addEventListener('resize', fit); fit();
+  addEventListener('keydown', e => {
+    if (e.key === 'g') document.getElementById('safe').classList.toggle('on');
+    if (e.key === 't') { const r = document.documentElement; const light = r.classList.contains('light') || (!r.classList.contains('dark') && matchMedia('(prefers-color-scheme: light)').matches); r.classList.toggle('light', !light); r.classList.toggle('dark', light); }
+    if (e.key === '1') { real = !real; fit(); }
+  });
+</script>
+</body>
+</html>
