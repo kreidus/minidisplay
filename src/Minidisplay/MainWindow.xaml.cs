@@ -33,6 +33,7 @@ public partial class MainWindow : Window
             _discordTyping = true; UpdateInteractive(); DiscordModule.FocusWeb();
         };
         Deactivated += (_, _) => { if (_discordTyping) { _discordTyping = false; UpdateInteractive(); } };
+        _armTimer.Tick += (_, _) => DisarmPower();
         AppList.ItemsSource = _apps;
         SafeAreas.Visibility = Settings.Current.ShowSafeAreas ? Visibility.Visible : Visibility.Collapsed;
 
@@ -228,6 +229,7 @@ public partial class MainWindow : Window
 
     private void ShowMainPage()
     {
+        DisarmPower();
         PagePicker.Visibility = Visibility.Collapsed;
         PageSensors.Visibility = Visibility.Collapsed;
         PageMain.Visibility = Visibility.Visible;
@@ -282,6 +284,68 @@ public partial class MainWindow : Window
     }
 
     private void Quit_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+
+    // ---------- Arrêt et redémarrage du PC ----------
+
+    private enum PowerAction { None, Restart, Shutdown }
+
+    private static readonly Brush DangerBrush = new SolidColorBrush(Color.FromRgb(0xF0, 0x47, 0x47));
+    private readonly DispatcherTimer _armTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private PowerAction _armed = PowerAction.None;
+
+    private void Restart_Click(object sender, RoutedEventArgs e) => PowerClick(PowerAction.Restart);
+    private void Shutdown_Click(object sender, RoutedEventArgs e) => PowerClick(PowerAction.Shutdown);
+
+    /// <summary>Premier clic : le bouton passe en « Confirmer ? » (rouge) pendant 4 s. Second clic : l'action est lancée.</summary>
+    private void PowerClick(PowerAction action)
+    {
+        if (_armed != action)
+        {
+            _armed = action;
+            UpdatePowerButtons();
+            _armTimer.Stop();
+            _armTimer.Start();
+            return;
+        }
+        DisarmPower();
+        Flyout.IsOpen = false;
+        RunPower(action);
+    }
+
+    private void DisarmPower()
+    {
+        _armTimer.Stop();
+        _armed = PowerAction.None;
+        UpdatePowerButtons();
+    }
+
+    private void UpdatePowerButtons()
+    {
+        void Apply(TextBlock glyph, TextBlock text, string normal, bool armed)
+        {
+            text.Text = armed ? "Confirmer ?" : normal;
+            if (armed) { glyph.Foreground = DangerBrush; text.Foreground = DangerBrush; }
+            else { glyph.ClearValue(TextBlock.ForegroundProperty); text.ClearValue(TextBlock.ForegroundProperty); }
+        }
+        Apply(RestartGlyph, RestartText, "Redémarrer", _armed == PowerAction.Restart);
+        Apply(ShutdownGlyph, ShutdownText, "Arrêter", _armed == PowerAction.Shutdown);
+    }
+
+    /// <summary>Arrêt / redémarrage normal de Windows : les programmes ouverts sont prévenus (pas de fermeture forcée).</summary>
+    private static void RunPower(PowerAction action)
+    {
+        string args = action == PowerAction.Shutdown ? "/s /t 0" : "/r /t 0";
+#if DEBUG
+        // Aide aux tests : trace la commande au lieu de l'exécuter
+        if (Environment.GetEnvironmentVariable("MINIDISPLAY_DRY_RUN") == "1")
+        {
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "minidisplay-power.log"), $"{DateTime.Now:O} shutdown.exe {args}{Environment.NewLine}");
+            return;
+        }
+#endif
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", args) { UseShellExecute = false, CreateNoWindow = true }); }
+        catch { /* commande indisponible : rien à faire */ }
+    }
 
     // ---------- Service des températures ----------
 

@@ -187,7 +187,11 @@ public partial class MusicCard : UserControl
         PosText.Text = DurText.Text = "";
         BarFill.Width = 0;
         _canSeek = false;
+        _progress.Reset();             // le prochain titre repart de zéro
     }
+
+    // Au changement de titre, la barre repart de 0:00 au lieu de montrer l'ancienne progression
+    private readonly Services.TrackProgress _progress = new();
 
     private void Apply(string title, string artist, string album, string art, bool playing, double pos, double dur)
     {
@@ -197,6 +201,17 @@ public partial class MusicCard : UserControl
 
         PlayGlyph.Text = playing ? "" : "";
         PlayButton.IsEnabled = PrevButton.IsEnabled = NextButton.IsEnabled = true;
+
+        if (_progress.Update(title + "\u0001" + artist, pos, dur, DateTime.UtcNow))
+        {
+            _duration = 0;
+            _canSeek = false;
+            BarHit.Visibility = Visibility.Visible;
+            PosText.Text = Format(0);
+            DurText.Text = "";
+            BarFill.Width = 0;
+            return;
+        }
 
         _duration = dur;
         _canSeek = dur > 0;

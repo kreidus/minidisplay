@@ -177,10 +177,29 @@
                         <Button Style="{StaticResource FlyoutButton}" Click="Quit_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE7E8;"/>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE711;"/>
                                 <TextBlock Grid.Column="1" Text="Quitter Minidisplay" VerticalAlignment="Center"/>
                             </Grid>
                         </Button>
+
+                        <Rectangle Height="1" Margin="8,6" Fill="{DynamicResource LineBrush}"/>
+
+                        <!-- Alimentation du PC : un premier clic arme le bouton, le second (dans les 4 s) confirme -->
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Button x:Name="RestartButton" Style="{StaticResource FlyoutButton}" Click="Restart_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="RestartGlyph" Style="{StaticResource Glyph}" Text="&#xE72C;" Margin="0,0,10,0"/>
+                                    <TextBlock x:Name="RestartText" Text="Redémarrer" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="ShutdownButton" Grid.Column="1" Style="{StaticResource FlyoutButton}" Click="Shutdown_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="ShutdownGlyph" Style="{StaticResource Glyph}" Text="&#xE7E8;" Margin="0,0,10,0"/>
+                                    <TextBlock x:Name="ShutdownText" Text="Arrêter" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
                     </StackPanel>
 
                     <!-- Page : service de lecture des températures -->

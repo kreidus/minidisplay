@@ -18,20 +18,21 @@ public partial class MetricRow : UserControl
     public Brush Accent
     {
         get => Line.Stroke ?? Brushes.Transparent;
-        set { Line.Stroke = value; Area.Fill = value; ValueText.Foreground = value; }
+        set { Line.Stroke = value; Area.Fill = value; ValueText.Foreground = value; SecondText.Foreground = value; }
     }
 
     public string Title { set => TitleText.Text = value; }
 
-    /// <summary>Pour les lignes sans température (mémoire).</summary>
-    public void HideTemp() => TempText.Visibility = Visibility.Collapsed;
-
-    public void Update(string value, string detail, string? temp, IReadOnlyList<double> history, double max = 100)
+    /// <summary>
+    /// Valeur principale et seconde valeur (même style, même ligne). Une seconde valeur absente (<c>null</c>) s'affiche
+    /// « –°C » estompée, avec l'explication en infobulle.
+    /// </summary>
+    public void Update(string value, string? second, string? unavailableTip, IReadOnlyList<double> history, double max = 100)
     {
         ValueText.Text = value;
-        DetailText.Text = detail;
-        TempText.Text = temp ?? "–°C";
-        TempText.Opacity = temp == null ? 0.45 : 1;
+        SecondText.Text = second ?? "–°C";
+        SecondText.Opacity = second == null ? 0.35 : 1;
+        SecondText.ToolTip = second == null ? unavailableTip : null;
         _history = history;
         _max = max <= 0 ? 100 : max;
         Redraw();

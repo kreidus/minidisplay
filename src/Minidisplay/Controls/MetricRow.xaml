@@ -8,18 +8,14 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Libellé + température -->
-        <Grid Grid.Row="0">
-            <TextBlock x:Name="TitleText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,70,0"/>
-            <TextBlock x:Name="TempText" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource MutedBrush}"
-                       Text="–°C" ToolTip="Température non disponible sur ce PC sans pilote ni droits administrateur"/>
-        </Grid>
+        <!-- Libellé : type, modèle, puis fréquence ou mémoire vidéo -->
+        <TextBlock x:Name="TitleText" Grid.Row="0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"
+                   TextTrimming="CharacterEllipsis"/>
 
-        <!-- Valeur principale + détail -->
+        <!-- Valeur principale (%) et seconde valeur (température, mémoire) : même style, même ligne -->
         <Grid Grid.Row="1" Margin="0,2,0,0">
             <TextBlock x:Name="ValueText" FontSize="30" FontWeight="Bold" HorizontalAlignment="Left" Text="–"/>
-            <TextBlock x:Name="DetailText" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,5"
-                       Foreground="{DynamicResource MutedBrush}"/>
+            <TextBlock x:Name="SecondText" FontSize="30" FontWeight="Bold" HorizontalAlignment="Right" Text="–"/>
         </Grid>
 
         <!-- Historique (60 dernières secondes) -->
