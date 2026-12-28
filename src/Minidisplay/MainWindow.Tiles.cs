@@ -34,10 +34,11 @@ public partial class MainWindow
                 var music = new MusicCard();
                 music.BrowseModeChanged += on => { _musicBrowse = on; UpdateInteractive(); };
                 music.AddServiceRequested += OpenMusicForm;
+                music.Failed += () => Recreate("music", music);
                 return music;
 
             case "discord":
-                return Typable(WebCard.Discord());
+                return Recoverable("discord", Typable(WebCard.Discord()));
 
             case "system":
                 _system ??= new SystemCard();
@@ -45,8 +46,29 @@ public partial class MainWindow
                 return _system;
 
             default:
-                return Typable(WebCard.Site(Settings.Current.WebTiles.First(s => s.Id == id).Url));
+                return Recoverable(id, Typable(WebCard.Site(Settings.Current.WebTiles.First(s => s.Id == id).Url)));
         }
+    }
+
+    private WebCard Recoverable(string id, WebCard card)
+    {
+        card.Failed += () => Recreate(id, card);
+        return card;
+    }
+
+    private readonly List<DateTime> _recreations = new();
+
+    /// <summary>Le navigateur intégré s'est arrêté : les tuiles concernées sont reconstruites (10 fois par 5 minutes au plus).</summary>
+    private void Recreate(string id, FrameworkElement failed)
+    {
+        if (!_tiles.TryGetValue(id, out var tile) || tile != failed) return;
+        _recreations.RemoveAll(t => DateTime.UtcNow - t > TimeSpan.FromMinutes(5));
+        if (_recreations.Count >= 10) return;
+        _recreations.Add(DateTime.UtcNow);
+
+        Services.WebEnvironment.Reset();
+        DestroyTile(id);
+        ApplyLayout();
     }
 
     private WebCard Typable(WebCard card)
@@ -118,36 +140,29 @@ public partial class MainWindow
         TileButtons.Children.Clear();
         if (_layout.Count < 2) return;
 
-        TileButtons.Children.Add(new Border
-        {
-            Width = 1, Height = 20, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
-            Background = (Brush)FindResource("LineBrush")
-        });
+        // Les couleurs sont liées aux ressources du thème : elles suivent le passage clair / sombre
+        var separator = new Border { Width = 1, Height = 20, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        separator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        TileButtons.Children.Add(separator);
 
         foreach (var slot in _layout)
         {
             var type = TileLayout.TypeOf(slot.Id);
             bool full = _fullTile == slot.Id;
+            var glyph = new TextBlock
+            {
+                Text = type.Glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 17,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            glyph.SetResourceReference(TextBlock.ForegroundProperty, full ? "AccentBrush" : "TextBrush");
             var button = new Button
             {
                 Style = (Style)FindResource("TbButton"),
                 ToolTip = full ? "Revenir à la disposition" : type.Name + " en pleine largeur",
-                Content = new Grid
-                {
-                    Width = 34, Height = 34,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = type.Glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 17,
-                            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                            Foreground = (Brush)FindResource(full ? "AccentBrush" : "TextBrush")
-                        }
-                    }
-                }
+                Content = new Grid { Width = 34, Height = 34, Children = { glyph } }
             };
             System.Windows.Automation.AutomationProperties.SetName(button, type.Name + " en pleine largeur");
-            if (full) button.Background = (Brush)FindResource("Card2Brush");
+            if (full) button.SetResourceReference(BackgroundProperty, "Card2Brush");
 
             string id = slot.Id;
             button.Click += (_, _) => { _fullTile = _fullTile == id ? null : id; ApplyLayout(); };

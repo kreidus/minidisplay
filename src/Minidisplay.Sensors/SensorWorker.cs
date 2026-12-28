@@ -13,6 +13,7 @@ namespace Minidisplay.Sensors;
 public sealed class SensorWorker : BackgroundService
 {
     public const string PipeName = "MinidisplaySensors";
+    private const int BufferSize = 64 * 1024;       // plus grand qu'une mesure : l'écriture n'attend pas le client
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -60,7 +61,7 @@ public sealed class SensorWorker : BackgroundService
         // Le système et les administrateurs gèrent le tube ; tout utilisateur connecté du PC peut le lire
         sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
-        sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null), PipeAccessRights.ReadWrite, AccessControlType.Allow));
+        sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null), PipeAccessRights.Read, AccessControlType.Allow));
         // Jamais depuis le réseau
         sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
         return sec;
@@ -71,18 +72,16 @@ public sealed class SensorWorker : BackgroundService
         var security = BuildSecurity();
         while (!stop.IsCancellationRequested)
         {
+            NamedPipeServerStream? pipe = null;
             try
             {
-                using var pipe = NamedPipeServerStreamAcl.Create(
+                pipe = NamedPipeServerStreamAcl.Create(
                     PipeName, PipeDirection.Out, NamedPipeServerStream.MaxAllowedServerInstances,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 4096, security);
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, BufferSize, security);
 
                 await pipe.WaitForConnectionAsync(stop);
-                var data = _latest;
-                await pipe.WriteAsync(data, stop);
-                await pipe.FlushAsync(stop);
-                try { pipe.WaitForPipeDrain(); } catch { /* le client est déjà parti */ }
-                if (pipe.IsConnected) pipe.Disconnect();
+                _ = SendAsync(pipe, stop);       // servi à part : le client suivant n'attend pas
+                pipe = null;
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
@@ -90,6 +89,23 @@ public sealed class SensorWorker : BackgroundService
                 _log.LogWarning(ex, "Erreur du tube nommé");
                 await Delay(500, stop);
             }
+            finally { pipe?.Dispose(); }
         }
+    }
+
+    /// <summary>
+    /// Écrit la mesure puis ferme, sans attendre que le client l'ait lue (les données restent disponibles pour lui).
+    /// Un client qui ne lit pas est abandonné au bout de deux secondes.
+    /// </summary>
+    private async Task SendAsync(NamedPipeServerStream pipe, CancellationToken stop)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            timeout.CancelAfter(2000);
+            await pipe.WriteAsync(_latest, timeout.Token);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException) { /* client parti ou muet */ }
+        finally { pipe.Dispose(); }
     }
 }

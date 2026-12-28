@@ -31,6 +31,10 @@ public class TaskbarItem : INotifyPropertyChanged
     private bool _active;
     public bool IsActive { get => _active; set => Set(ref _active, value); }
 
+    private bool _dragged;
+    /// <summary>En train d'être déplacée à la souris.</summary>
+    public bool IsDragged { get => _dragged; set => Set(ref _dragged, value); }
+
     private List<WindowInfo> _windows = new();
     public List<WindowInfo> Windows
     {

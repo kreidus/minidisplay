@@ -71,7 +71,7 @@ public sealed class LayoutEditor : UserControl
 
     private static TextBlock Label(string text, double size, string brush, FontWeight? weight = null)
     {
-        var label = new TextBlock { Text = text, FontSize = size, HorizontalAlignment = HorizontalAlignment.Center, FontWeight = weight ?? FontWeights.Normal };
+        var label = new TextBlock { Text = text, FontSize = size, HorizontalAlignment = HorizontalAlignment.Center, FontWeight = weight ?? FontWeights.Medium };
         label.SetResourceReference(TextBlock.ForegroundProperty, brush);
         return label;
     }
@@ -127,7 +127,7 @@ public sealed class LayoutEditor : UserControl
         var glyph = Label(type.Glyph, 44, "TextBrush");
         glyph.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         center.Children.Add(glyph);
-        center.Children.Add(Label(type.Name, 22, "TextBrush", FontWeights.SemiBold));
+        center.Children.Add(Label(type.Name, 22, "TextBrush", FontWeights.Bold));
         center.Children.Add(percent);
         center.Children.Add(Label("Glisser pour déplacer", 12, "MutedBrush"));
 

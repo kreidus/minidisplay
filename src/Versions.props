@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <!-- À augmenter à chaque modification du service des températures : Minidisplay compare cette version à celle
+         installée et propose la mise à jour. -->
+    <SensorsVersion>1.3.0</SensorsVersion>
+    <LhmVersion>0.9.6</LhmVersion>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,86 @@
+# Compile Minidisplay.exe sur GitHub.
+# - Chaque envoi sur main et chaque pull request : compilation, l'exe reste téléchargeable comme artefact.
+# - Un tag comme v1.2.0 : compile cette version et crée une release en brouillon avec l'exe.
+name: Compilation
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME.TrimStart('v') }
+          else { $v = ([xml](Get-Content src/Minidisplay/Minidisplay.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1 }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "Version: $v"
+
+      - name: Compiler
+        shell: pwsh
+        run: >
+          dotnet publish src/Minidisplay/Minidisplay.csproj -c Release -r win-x64 --self-contained false
+          -p:PublishSingleFile=true -p:DebugType=none
+          -p:Version=${{ steps.version.outputs.version }}
+          -o out
+
+      - name: Préparer les fichiers
+        shell: pwsh
+        run: |
+          Copy-Item THIRD-PARTY-NOTICES.md out/
+          Compress-Archive -Path licenses -DestinationPath out/licenses.zip
+          Get-ChildItem out | Format-Table Length, Name -AutoSize
+          (Get-FileHash out/Minidisplay.exe -Algorithm SHA256).Hash | Tee-Object out/Minidisplay.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Minidisplay-${{ steps.version.outputs.version }}
+          path: |
+            out/Minidisplay.exe
+            out/THIRD-PARTY-NOTICES.md
+            out/licenses.zip
+            out/Minidisplay.exe.sha256
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Créer la release (brouillon)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          hash=$(cat dist/Minidisplay.exe.sha256 | tr -d '\r\n')
+          printf '%s\n\n%s\n\n%s\n' \
+            "Télécharge **Minidisplay.exe** ci-dessous et lance-le. Prérequis : Windows 10 ou 11 et le [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)." \
+            "SHA-256 de \`Minidisplay.exe\` : \`$hash\`" \
+            "Licences des composants : voir THIRD-PARTY-NOTICES.md et licenses.zip." > notes.md
+          gh release create "$GITHUB_REF_NAME" \
+            dist/Minidisplay.exe dist/THIRD-PARTY-NOTICES.md dist/licenses.zip \
+            --repo "$GITHUB_REPOSITORY" --draft \
+            --title "Minidisplay ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md --generate-notes

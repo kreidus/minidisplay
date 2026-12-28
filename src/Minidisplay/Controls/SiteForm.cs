@@ -12,11 +12,11 @@ namespace Minidisplay.Controls;
 /// </summary>
 public sealed class SiteForm : UserControl
 {
-    private readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeights.SemiBold };
+    private readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeights.Bold };
     private readonly TextBox _name = Field();
     private readonly TextBox _url = Field();
     private readonly TextBlock _error = new() { FontSize = 13, Margin = new Thickness(0, 8, 0, 0), Foreground = new SolidColorBrush(Color.FromRgb(0xF0, 0x47, 0x47)) };
-    private readonly TextBlock _listTitle = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) };
+    private readonly TextBlock _listTitle = new() { FontSize = 12, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 6) };
     private readonly StackPanel _list = new();
 
     private Func<string, string, string?> _add = (_, _) => null;

@@ -17,7 +17,7 @@
                 <Button x:Name="ServiceButton" Style="{StaticResource FlyoutButton}" Height="30" Padding="6,0" Margin="-6,0,0,0"
                         HorizontalAlignment="Left" VerticalAlignment="Center" Click="Service_Click" ToolTip="Changer de service de musique">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock x:Name="ServiceName" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="150"
+                        <TextBlock x:Name="ServiceName" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" MaxWidth="150"
                                    TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"/>
                         <TextBlock Style="{StaticResource Glyph}" FontSize="9" Text="&#xE70D;" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
                     </StackPanel>
@@ -126,7 +126,7 @@
                    StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
                 <Border x:Name="ServiceMenu" Margin="12" Width="240" Padding="5" CornerRadius="8"
                         Background="{DynamicResource FlyoutBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                        TextElement.Foreground="{DynamicResource TextBrush}" TextElement.FontFamily="Segoe UI Variable, Segoe UI">
+                        TextElement.Foreground="{DynamicResource TextBrush}" TextElement.FontFamily="Segoe UI Variable, Segoe UI" TextElement.FontWeight="Medium">
                     <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="ServiceList"/>
                     </ScrollViewer>
@@ -146,7 +146,7 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="VolPopupText" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"
+                        <TextBlock x:Name="VolPopupText" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center"
                                    Foreground="{DynamicResource TextBrush}" Text="–"/>
                         <Slider x:Name="VolSlider" Grid.Row="1" Style="{StaticResource VolSlider}" HorizontalAlignment="Center"
                                 Margin="0,10,0,0" ValueChanged="VolSlider_ValueChanged"/>

@@ -9,6 +9,15 @@ public class Settings
     /// <summary>Nom de l'écran cible (ex. \\.\DISPLAY2). Vide = détection auto (1920x450).</summary>
     public string? MonitorDevice { get; set; }
 
+    /// <summary>L'écran cible a déjà été trouvé une fois : s'il disparaît, Minidisplay se réduit au lieu d'en couvrir un autre.</summary>
+    public bool ScreenKnown { get; set; }
+
+    /// <summary>Installer sans demander une nouvelle version trouvée au démarrage.</summary>
+    public bool AutoUpdate { get; set; }
+
+    /// <summary>Ordre des icônes de la barre, tel que rangé à la souris (vide : épinglées puis en cours).</summary>
+    public List<string> TaskbarOrder { get; set; } = new();
+
     /// <summary>Chemins des exécutables épinglés dans la barre.</summary>
     public List<string> Pinned { get; set; } = new() { @"C:\Windows\explorer.exe" };
 
@@ -24,9 +33,6 @@ public class Settings
     /// <summary>Tuiles web créées par l'utilisateur.</summary>
     public List<WebSite> WebTiles { get; set; } = new();
 
-    /// <summary>Affiche les zones masquées par la coque (aide au réglage).</summary>
-    public bool ShowSafeAreas { get; set; }
-
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Minidisplay", "settings.json");
 
@@ -37,9 +43,22 @@ public class Settings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+            {
+                var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+                s.Pinned ??= new();
+                s.CustomMusic ??= new();
+                s.WebTiles ??= new();
+                s.TaskbarOrder ??= new();
+                return s;
+            }
         }
-        catch { /* fichier corrompu : valeurs par défaut */ }
+        catch (Exception ex)
+        {
+            // Fichier abîmé : on le met de côté avant de repartir des valeurs par défaut, pour pouvoir le récupérer
+            var copy = Path.ChangeExtension(FilePath, $".abime-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            try { File.Copy(FilePath, copy, overwrite: true); } catch { /* illisible */ }
+            ErrorLog.Write($"Réglages illisibles, valeurs par défaut reprises. Copie : {copy}", ex);
+        }
         return new Settings();
     }
 
@@ -48,8 +67,11 @@ public class Settings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            // Écriture à côté puis remplacement : une coupure ne laisse jamais un fichier à moitié écrit
+            var temp = FilePath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, FilePath, overwrite: true);
         }
-        catch { /* non bloquant */ }
+        catch (Exception ex) { ErrorLog.Write("Réglages non enregistrés", ex); }
     }
 }

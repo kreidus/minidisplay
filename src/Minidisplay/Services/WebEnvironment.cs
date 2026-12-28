@@ -12,7 +12,14 @@ public static class WebEnvironment
 {
     private static Task<CoreWebView2Environment>? _env;
 
-    public static Task<CoreWebView2Environment> GetAsync() => _env ??= CreateAsync();
+    public static Task<CoreWebView2Environment> GetAsync()
+    {
+        if (_env is { IsFaulted: true }) _env = null;
+        return _env ??= CreateAsync();
+    }
+
+    /// <summary>Le processus navigateur a disparu : les prochaines pages repartent d'un environnement neuf.</summary>
+    public static void Reset() => _env = null;
 
     private static Task<CoreWebView2Environment> CreateAsync()
     {

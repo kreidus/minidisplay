@@ -33,6 +33,7 @@ public sealed class SystemMonitor : IDisposable
     private readonly IntPtr _cFreq, _cPerf, _cGpuEngine, _cGpuShared, _cGpuDedicated, _cThermal;
     private ulong _prevIdle, _prevKernel, _prevUser;
 
+    private readonly bool _discrete;      // carte dédiée : charge et mémoire sont les siennes, pas celles de la puce intégrée
     public string CpuName { get; }
     public string GpuName { get; }
 
@@ -50,7 +51,9 @@ public sealed class SystemMonitor : IDisposable
         _prevIdle = i.Value; _prevKernel = k.Value; _prevUser = u.Value;
 
         CpuName = ReadCpuName();
-        GpuName = ReadGpuName();
+        var adapter = ReadGpu();
+        GpuName = adapter?.Name ?? "";
+        _discrete = adapter != null && GpuPicker.IsDiscrete(adapter.Name);
     }
 
     private static string ReadCpuName()
@@ -65,26 +68,28 @@ public sealed class SystemMonitor : IDisposable
         catch { return ""; }
     }
 
-    /// <summary>Premier adaptateur graphique « réel » (on ignore DisplayLink, Basic Display, etc.).</summary>
-    private static string ReadGpuName()
+    /// <summary>Carte graphique affichée : la carte dédiée s'il y en a une (voir GpuPicker).</summary>
+    private static GpuAdapter? ReadGpu()
     {
         try
         {
             using var cls = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
-            if (cls == null) return "";
-            foreach (var sub in cls.GetSubKeyNames())
+            if (cls == null) return null;
+            var adapters = new List<GpuAdapter>();
+            foreach (var sub in cls.GetSubKeyNames().Where(n => n.All(char.IsDigit)))
             {
-                using var k = cls.OpenSubKey(sub);
-                var desc = k?.GetValue("DriverDesc") as string;
-                if (string.IsNullOrWhiteSpace(desc)) continue;
-                if (desc.Contains("DisplayLink", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("Basic", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("Remote", StringComparison.OrdinalIgnoreCase)) continue;
-                return desc.Replace("(R)", "").Replace("(TM)", "").Trim();
+                try
+                {
+                    using var k = cls.OpenSubKey(sub);
+                    if (k?.GetValue("DriverDesc") is not string desc) continue;
+                    long memory = k.GetValue("HardwareInformation.qwMemorySize") is long m ? m : 0;
+                    adapters.Add(new GpuAdapter(desc.Replace("(R)", "").Replace("(TM)", "").Trim(), memory));
+                }
+                catch { /* sous-clé protégée */ }
             }
+            return GpuPicker.Pick(adapters);
         }
-        catch { }
-        return "";
+        catch { return null; }
     }
 
     public SystemSnapshot Read()
@@ -106,17 +111,23 @@ public sealed class SystemMonitor : IDisposable
             ghz = freq[0].Value * (perf[0].Value / 100.0) / 1000.0;
 
         // --- GPU : charge = moteur le plus occupé (somme des processus sur un même moteur) ---
+        var dedicated = _pdh.Read(_cGpuDedicated);
+        // La carte dédiée est celle dont la mémoire dédiée est la plus utilisée (instances « luid_…_phys_0 »)
+        string? luid = _discrete && dedicated.Count > 0 && dedicated.Max(x => x.Value) > 64 << 20 ? dedicated.MaxBy(x => x.Value).Instance : null;
         var perEngine = new Dictionary<string, double>();
         foreach (var (name, value) in _pdh.Read(_cGpuEngine))
         {
+            if (luid != null && !name.Contains(luid, StringComparison.OrdinalIgnoreCase)) continue;
             int idx = name.IndexOf("luid_", StringComparison.Ordinal);
             string key = idx >= 0 ? name[idx..] : name;
             perEngine[key] = perEngine.GetValueOrDefault(key) + value;
         }
         double gpu = perEngine.Count == 0 ? 0 : Math.Clamp(perEngine.Values.Max(), 0, 100);
 
-        // --- GPU : mémoire (dédiée + partagée) ---
-        double gpuMem = _pdh.Read(_cGpuDedicated).Sum(x => x.Value) + _pdh.Read(_cGpuShared).Sum(x => x.Value);
+        // --- GPU : mémoire (celle de la carte dédiée ; sinon dédiée + partagée) ---
+        double gpuMem = luid != null
+            ? dedicated.Where(x => x.Instance == luid).Sum(x => x.Value)
+            : dedicated.Sum(x => x.Value) + _pdh.Read(_cGpuShared).Sum(x => x.Value);
 
 
         // --- Températures : service Minidisplay.Sensors s'il est installé, sinon zones thermiques ACPI si le PC en publie (kelvins) ---

@@ -1,8 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <Import Project="..\Versions.props" />
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -10,10 +12,13 @@
     <RootNamespace>Minidisplay</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\minidisplay.ico</ApplicationIcon>
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <PlatformTarget>x64</PlatformTarget>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
+    <!-- Publication en un seul exe : WebView2Loader.dll est rangé dedans, sans les fichiers XML des bibliothèques -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,18 +30,28 @@
     <Resource Include="Assets\minidisplay.ico" />
   </ItemGroup>
 
-  <!-- Le service des températures est compilé avec l'application et copié dans le sous-dossier Sensors de la sortie :
-       c'est de là que le menu des options l'installe. -->
+  <!-- Versions du service embarqué, lues par le menu des options sans avoir à l'extraire -->
   <ItemGroup>
-    <ProjectReference Include="..\Minidisplay.Sensors\Minidisplay.Sensors.csproj" ReferenceOutputAssembly="false" />
+    <AssemblyMetadata Include="SensorsVersion" Value="$(SensorsVersion)" />
+    <AssemblyMetadata Include="LhmVersion" Value="$(LhmVersion)" />
   </ItemGroup>
 
-  <Target Name="BundleSensorsService" AfterTargets="Build">
+  <!-- Le service des températures est publié en un fichier puis intégré à Minidisplay.exe : c'est de là que le menu
+       des options l'installe. -->
+  <Target Name="EmbedSensorsService" BeforeTargets="AssignTargetPaths" Condition="!$(MSBuildProjectName.EndsWith('_wpftmp'))">
+    <PropertyGroup>
+      <_SensorsProject>$(MSBuildThisFileDirectory)..\Minidisplay.Sensors\Minidisplay.Sensors.csproj</_SensorsProject>
+      <_SensorsDir>$(MSBuildThisFileDirectory)obj\sensors\$(Configuration)\</_SensorsDir>
+    </PropertyGroup>
+    <MSBuild Projects="$(_SensorsProject)" Targets="Restore"
+             Properties="Configuration=$(Configuration);_Embedding=restore"
+             RemoveProperties="Version;RuntimeIdentifier;SelfContained;PublishSingleFile;PublishDir;OutDir" />
+    <MSBuild Projects="$(_SensorsProject)" Targets="Publish"
+             Properties="Configuration=$(Configuration);DebugType=none;PublishDir=$(_SensorsDir)"
+             RemoveProperties="Version;RuntimeIdentifier;SelfContained;PublishSingleFile;OutDir" />
     <ItemGroup>
-      <SensorsFiles Include="..\Minidisplay.Sensors\bin\$(Configuration)\net8.0-windows\**\*" />
+      <EmbeddedResource Include="$(_SensorsDir)Minidisplay.Sensors.exe" LogicalName="sensors/Minidisplay.Sensors.exe" />
     </ItemGroup>
-    <Copy SourceFiles="@(SensorsFiles)" DestinationFiles="@(SensorsFiles->'$(OutDir)Sensors\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>
-

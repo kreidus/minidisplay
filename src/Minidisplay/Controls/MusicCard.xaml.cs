@@ -107,7 +107,9 @@ public partial class MusicCard : UserControl
             var core = Web.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDevToolsEnabled = false;
-            core.NewWindowRequested += (_, e) => { e.Handled = true; core.Navigate(e.Uri); };   // pas de fenêtres supplémentaires
+            core.NewWindowRequested += (_, e) => WebPopups.Handle(this, core, e,
+                u => u.Host.Equals(new Uri(Services.MusicServices.Current.Url).Host, StringComparison.OrdinalIgnoreCase));
+            core.ProcessFailed += (_, e) => OnProcessFailed(e.ProcessFailedKind);
             Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x17, 0x18, 0x1D);
             await core.AddScriptToExecuteOnDocumentCreatedAsync(MusicScripts.Hook);
             if (_disposed) return;
@@ -123,6 +125,21 @@ public partial class MusicCard : UserControl
         catch (Exception ex)
         {
             ShowIdle("Lecteur indisponible : " + ex.Message);
+        }
+    }
+
+    /// <summary>La page ne répond plus : la tuile doit être recréée.</summary>
+    public event Action? Failed;
+
+    private void OnProcessFailed(CoreWebView2ProcessFailedKind kind)
+    {
+        Services.ErrorLog.Write("Lecteur de musique : " + kind);
+        if (_disposed) return;
+        if (kind == CoreWebView2ProcessFailedKind.RenderProcessExited) Web.CoreWebView2.Reload();
+        else if (kind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+        {
+            _ready = false;
+            Dispatcher.BeginInvoke(() => Failed?.Invoke());
         }
     }
 
@@ -180,7 +197,12 @@ public partial class MusicCard : UserControl
         catch { /* non bloquant */ }
     }
 
-    private Task Run(string script) => _ready ? Web.CoreWebView2.ExecuteScriptAsync(script) : Task.CompletedTask;
+    private async Task Run(string script)
+    {
+        if (!_ready) return;
+        try { await Web.CoreWebView2.ExecuteScriptAsync(script); }
+        catch (Exception ex) { Services.ErrorLog.Write("Commande du lecteur", ex); }
+    }
 
     // ---------- Affichage ----------
 

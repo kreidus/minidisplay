@@ -9,7 +9,7 @@
         </Grid.RowDefinitions>
 
         <!-- Libellé : type, modèle, puis fréquence ou mémoire vidéo -->
-        <TextBlock x:Name="TitleText" Grid.Row="0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"
+        <TextBlock x:Name="TitleText" Grid.Row="0" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"
                    TextTrimming="CharacterEllipsis"/>
 
         <!-- Valeur principale (%) et seconde valeur (température, mémoire) : même style, même ligne -->

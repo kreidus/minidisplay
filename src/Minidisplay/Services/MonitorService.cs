@@ -26,13 +26,24 @@ public static class MonitorService
         return list;
     }
 
-    /// <summary>Écran choisi dans les réglages, sinon celui en 1920x450, sinon le premier non principal, sinon le principal.</summary>
-    public static MonitorInfo Resolve(string? preferredDevice)
+    /// <summary>L'écran visé : celui choisi dans les réglages, sinon un 1920x450. Null s'il n'est pas là.</summary>
+    public static MonitorInfo? FindTarget(string? preferredDevice)
     {
+#if DEBUG
+        // Aide aux tests : tant que ce fichier existe, l'écran cible est considéré comme débranché
+        var flag = Environment.GetEnvironmentVariable("MINIDISPLAY_NO_SCREEN");
+        if (!string.IsNullOrEmpty(flag) && System.IO.File.Exists(flag)) return null;
+#endif
         var all = GetAll();
         return all.FirstOrDefault(m => m.Device == preferredDevice)
-            ?? all.FirstOrDefault(m => m.Width == 1920 && m.Height == 450)
-            ?? all.FirstOrDefault(m => !m.IsPrimary)
-            ?? all.First();
+            ?? all.FirstOrDefault(m => m.Width == 1920 && m.Height == 450);
+    }
+
+    /// <summary>L'écran visé, sinon le premier non principal, sinon le principal.</summary>
+    public static MonitorInfo Resolve(string? preferredDevice)
+    {
+        if (FindTarget(preferredDevice) is { } target) return target;
+        var all = GetAll();
+        return all.FirstOrDefault(m => !m.IsPrimary) ?? all.First();
     }
 }

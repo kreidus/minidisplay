@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
@@ -33,19 +34,25 @@ public static class SensorServiceInstaller
     public const string ServiceName = "MinidisplaySensors";
     private const string PawnIoId = "namazso.PawnIO";
 
-    public static string SourceDir => Path.Combine(AppContext.BaseDirectory, "Sensors");
-    public static bool SourceAvailable => File.Exists(Path.Combine(SourceDir, "Minidisplay.Sensors.exe"));
+    private const string Resource = "sensors/Minidisplay.Sensors.exe";      // le service, intégré à Minidisplay.exe
+    private const string ExeName = "Minidisplay.Sensors.exe";
+
+    public static bool SourceAvailable => typeof(SensorServiceInstaller).Assembly.GetManifestResourceInfo(Resource) != null;
 
     private static string InstallDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Minidisplay", "Sensors");
-    private static string LogPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Minidisplay", "sensors-install.log");
+    // Écrit par l'instance élevée : un dossier réservé aux administrateurs, pour qu'on ne puisse pas y glisser un lien
+    private static string LogPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Minidisplay", "sensors-install.log");
 
     // ---------- Côté application (mode normal) ----------
 
-    /// <summary>Version du service livré avec cette application (sous-dossier Sensors).</summary>
-    public static Version? BundledVersion => ReadVersion(Path.Combine(SourceDir, "Minidisplay.Sensors.dll"));
+    /// <summary>Version du service livré avec cette application.</summary>
+    public static Version? BundledVersion => Version.TryParse(Metadata("SensorsVersion"), out var v) ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0), 0) : null;
+
+    private static string? Metadata(string key) => typeof(SensorServiceInstaller).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == key)?.Value;
 
     /// <summary>Version du service installé (lue dans Program Files, lisible sans droits particuliers).</summary>
-    public static Version? InstalledVersion => ReadVersion(Path.Combine(InstallDir, "Minidisplay.Sensors.dll"));
+    public static Version? InstalledVersion => ReadVersion(Path.Combine(InstallDir, ExeName));
 
     /// <summary>Vrai si un service est installé et que l'application en embarque une version plus récente.</summary>
     public static bool UpdateAvailable(SensorServiceState state)
@@ -101,19 +108,7 @@ public static class SensorServiceInstaller
         return line == null ? Enumerable.Empty<string>() : VersionRx.Matches(line).Select(m => m.Value);
     }
 
-    private static string? BundledLibraryVersion()
-    {
-        try
-        {
-            if (!Directory.Exists(SourceDir)) return null;
-            var dll = Directory.GetFiles(SourceDir, "LibreHardwareMonitorLib.dll", SearchOption.AllDirectories).FirstOrDefault();
-            if (dll == null) return null;
-            var product = FileVersionInfo.GetVersionInfo(dll).ProductVersion ?? "";
-            var m = VersionRx.Match(product);                    // « 0.9.6+3d331e… » -> « 0.9.6 »
-            return m.Success ? m.Value : null;
-        }
-        catch { return null; }
-    }
+    private static string? BundledLibraryVersion() => Metadata("LhmVersion");
 
     private static string? LatestLibraryVersion()
     {
@@ -161,7 +156,7 @@ public static class SensorServiceInstaller
             string exe = Environment.ProcessPath ?? throw new InvalidOperationException("Chemin de l'application introuvable");
             // Lancé par « dotnet Minidisplay.dll » : on relance dotnet avec la DLL
             if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-                arg = $"\"{System.Reflection.Assembly.GetEntryAssembly()!.Location}\" {arg}";
+                arg = $"\"{Path.Combine(AppContext.BaseDirectory, "Minidisplay.dll")}\" {arg}";
 
             using var p = Process.Start(new ProcessStartInfo(exe, arg) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden })
                           ?? throw new InvalidOperationException("Le processus n'a pas démarré");
@@ -239,18 +234,19 @@ public static class SensorServiceInstaller
 
     private static void Install()
     {
-        if (!SourceAvailable) throw new InvalidOperationException("Fichiers du service introuvables (dossier Sensors absent de l'application).");
+        if (!SourceAvailable) throw new InvalidOperationException("Le service n'est pas inclus dans cette version de Minidisplay.");
 
         StopAndDelete();
 
-        // Copie dans Program Files : le service (compte système) ne doit pas exécuter de code d'un dossier modifiable par l'utilisateur
+        // Écrit directement dans Program Files, depuis l'exe en cours d'exécution : le service (compte système) ne doit
+        // pas exécuter de code d'un dossier modifiable par l'utilisateur, et rien ne transite par un tel dossier
         Log("Copie du service vers " + InstallDir);
         DeleteDirectory(InstallDir);
-        CopyDirectory(SourceDir, InstallDir);
+        ExtractService(Path.Combine(InstallDir, ExeName));
 
         EnsurePawnIo();
 
-        string bin = Path.Combine(InstallDir, "Minidisplay.Sensors.exe");
+        string bin = Path.Combine(InstallDir, ExeName);
         Check(Run("sc.exe", $"create {ServiceName} binPath= \"\\\"{bin}\\\"\" start= auto obj= LocalSystem DisplayName= \"Minidisplay Sensors\"", 15_000), "Création du service");
         Run("sc.exe", $"description {ServiceName} \"Lit les températures CPU/GPU et les publie en lecture seule pour Minidisplay.\"", 10_000);
         Run("sc.exe", $"failure {ServiceName} reset= 86400 actions= restart/5000/restart/30000//", 10_000);
@@ -372,11 +368,12 @@ public static class SensorServiceInstaller
         if (Directory.Exists(dir)) throw new IOException("Impossible de supprimer " + dir);
     }
 
-    private static void CopyDirectory(string from, string to)
+    private static void ExtractService(string destination)
     {
-        Directory.CreateDirectory(to);
-        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
-        foreach (var dir in Directory.GetDirectories(from)) CopyDirectory(dir, Path.Combine(to, Path.GetFileName(dir)));
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        using var source = typeof(SensorServiceInstaller).Assembly.GetManifestResourceStream(Resource)!;
+        using var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write);
+        source.CopyTo(target);
     }
 
     private static void Log(string message)

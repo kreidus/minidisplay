@@ -23,6 +23,19 @@ public class TaskbarService
 
     public ObservableCollection<TaskbarItem> Items { get; } = new();
 
+    /// <summary>Pendant un déplacement à la souris : la liste ne bouge plus toute seule.</summary>
+    public bool Frozen { get; set; }
+
+    private List<string> _order = new(Settings.Current.TaskbarOrder);
+
+    /// <summary>Retient l'ordre actuel des icônes.</summary>
+    public void SaveOrder()
+    {
+        _order = TaskbarOrder.Merge(Items.Select(i => i.Key).ToList(), _order);
+        Settings.Current.TaskbarOrder = _order.Where(TaskbarOrder.IsDurable).ToList();
+        Settings.Current.Save();
+    }
+
     private const string AumidPrefix = "aumid:";
     private readonly Dictionary<string, TaskbarItem> _cache = new();
     private readonly List<string> _runningOrder = new();   // ordre d'apparition des applications non épinglées
@@ -95,6 +108,7 @@ public class TaskbarService
 
     public void Refresh(IntPtr self)
     {
+        if (Frozen) return;
         var windows = EnumerateWindows(self);
         var foreground = NativeMethods.GetForegroundWindow();
 
@@ -136,6 +150,7 @@ public class TaskbarService
 
         var desired = new List<string>(pinnedKeys.Distinct());
         desired.AddRange(_runningOrder);
+        desired = TaskbarOrder.Apply(desired, _order);
 
         var items = new List<TaskbarItem>();
         foreach (var key in desired)

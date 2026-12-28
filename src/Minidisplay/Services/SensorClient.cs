@@ -36,10 +36,12 @@ public sealed class SensorClient
         {
             try
             {
-                using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.In);
+                using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.In, PipeOptions.Asynchronous);
                 pipe.Connect(250);
                 using var reader = new StreamReader(pipe);
-                var dto = JsonSerializer.Deserialize<Dto>(reader.ReadLine() ?? "{}", Json);
+                using var timeout = new CancellationTokenSource(500);      // un serveur muet ne doit pas figer la tuile
+                var line = reader.ReadLineAsync(timeout.Token).AsTask().GetAwaiter().GetResult();
+                var dto = JsonSerializer.Deserialize<Dto>(line ?? "{}", Json);
 
                 if (dto != null && (DateTime.UtcNow - dto.TimeUtc).TotalSeconds < 5)
                 {

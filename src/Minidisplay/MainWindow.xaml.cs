@@ -24,13 +24,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         TaskbarList.ItemsSource = _taskbar.Items;
+        InitTaskbarDrag();
         // La fenêtre ne prend jamais le focus, sauf pour le mode « Parcourir » de la musique ou pour taper au clavier
         InitTiles();
         Controls.MenuButton.Attach(OptionsButton, Flyout);
         Deactivated += (_, _) => { if (_webTyping) { _webTyping = false; UpdateInteractive(); } };
         _armTimer.Tick += (_, _) => DisarmPower();
         AppList.ItemsSource = _apps;
-        SafeAreas.Visibility = Settings.Current.ShowSafeAreas ? Visibility.Visible : Visibility.Collapsed;
 
         var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         clock.Tick += (_, _) => UpdateClock();
@@ -51,6 +51,7 @@ public partial class MainWindow : Window
 
         // Au démarrage : le service des températures et ses composants (pilote PawnIO, bibliothèque) sont-ils à jour ? Pastille sur le bouton options sinon.
         _ = StartupSensorsCheckAsync();
+        InitUpdates();
     }
 
     // ---------- Fenêtre plein écran sur l'écran cible ----------
@@ -65,7 +66,9 @@ public partial class MainWindow : Window
         ex |= NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
         NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ex);
 
-        PositionOnMonitor(Settings.Current.MonitorDevice);
+        // Différé : si l'écran cible est absent au démarrage, la réduction doit venir après l'affichage de la fenêtre
+        if (MonitorService.FindTarget(Settings.Current.MonitorDevice) != null) PositionOnMonitor(Settings.Current.MonitorDevice);
+        else Dispatcher.BeginInvoke(() => PositionOnMonitor(Settings.Current.MonitorDevice), DispatcherPriority.ApplicationIdle);
         _taskbar.Refresh(_hwnd);
     }
 
@@ -98,15 +101,20 @@ public partial class MainWindow : Window
 
     private bool _reduced;        // fenêtre réduite : elle a un bouton dans la barre Windows et ne se replace pas sur l'écran
     private bool _interactive;    // mode « Parcourir » du lecteur : la fenêtre peut prendre le focus
+    private bool _noScreen;       // réduite d'elle-même parce que l'écran cible a disparu : elle reviendra avec lui
+    private bool _anyScreen;      // restaurée à la main sans l'écran cible : on accepte un autre écran
 
     /// <summary>
     /// Masque Minidisplay sans le fermer (la musique continue, le service reste lu). La fenêtre devient une fenêtre
     /// normale réduite : un bouton apparaît dans la barre des tâches Windows, un clic dessus la ramène sur l'écran.
     /// </summary>
-    private void Reduce_Click(object sender, RoutedEventArgs e)
+    private void Reduce_Click(object sender, RoutedEventArgs e) => Reduce(noScreen: false);
+
+    private void Reduce(bool noScreen)
     {
         Flyout.IsOpen = false;
         _reduced = true;
+        _noScreen = noScreen;
         Title = "Minidisplay";
 
         var ex = (long)NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE);
@@ -116,18 +124,29 @@ public partial class MainWindow : Window
         NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_SHOWMINNOACTIVE);
     }
 
+    /// <summary>Second lancement de l'application : on ramène la fenêtre si elle était réduite.</summary>
+    public void BringBack()
+    {
+        if (_reduced) WindowState = WindowState.Normal;     // OnStateChanged la replace sur l'écran
+    }
+
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
         // Restaurée depuis la barre des tâches Windows : on la remet comme avant sur l'écran cible
         if (_reduced && WindowState != WindowState.Minimized)
-            Dispatcher.BeginInvoke(RestoreOnDisplay);
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_reduced && _noScreen) _anyScreen = true;     // demandée par l'utilisateur : on l'affiche là où c'est possible
+                RestoreOnDisplay();
+            });
     }
 
     private void RestoreOnDisplay()
     {
         if (!_reduced) return;
         _reduced = false;
+        _noScreen = false;
 
         var ex = (long)NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE);
         ex = (ex & ~NativeMethods.WS_EX_APPWINDOW) | NativeMethods.WS_EX_TOOLWINDOW;
@@ -139,8 +158,31 @@ public partial class MainWindow : Window
 
     private void PositionOnMonitor(string? device)
     {
-        if (_reduced) return;     // réduite : on ne la ramène pas sur l'écran (changement d'écran, DPI...)
-        _monitor = MonitorService.Resolve(device);
+        var target = MonitorService.FindTarget(device);
+        if (_reduced)
+        {
+            // Réduite à la demande : on ne la ramène pas. Réduite faute d'écran : elle revient quand il revient.
+            if (_noScreen && target != null)
+            {
+                WindowState = WindowState.Normal;     // OnStateChanged ne doit pas croire à une demande de l'utilisateur
+                _noScreen = false;
+                RestoreOnDisplay();
+            }
+            return;
+        }
+
+        if (target != null)
+        {
+            _anyScreen = false;
+            if (!Settings.Current.ScreenKnown) { Settings.Current.ScreenKnown = true; Settings.Current.Save(); }
+        }
+        else if (!_anyScreen && (Settings.Current.ScreenKnown || device != null))
+        {
+            Reduce(noScreen: true);     // jamais par-dessus un écran de travail sans qu'on le demande
+            return;
+        }
+
+        _monitor = target ?? MonitorService.Resolve(device);
         NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST,
             _monitor.X, _monitor.Y, _monitor.Width, _monitor.Height,
             NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
@@ -223,20 +265,22 @@ public partial class MainWindow : Window
         DisarmPower();
         PagePicker.Visibility = Visibility.Collapsed;
         PageSensors.Visibility = Visibility.Collapsed;
+        PageUpdate.Visibility = Visibility.Collapsed;
         PageMain.Visibility = Visibility.Visible;
+        ApplyUpdateIndicators();
+        // Proposé seulement quand l'application tourne depuis son propre exe (pas « dotnet Minidisplay.dll »)
+        AutoStartButton.IsEnabled = !string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase);
+        AutoStartCheck.Visibility = AutoStart.Enabled ? Visibility.Visible : Visibility.Collapsed;
         _ = RefreshSensorsStateAsync();
-        SafeCheck.Visibility = SafeAreas.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
         ScreenList.Visibility = Visibility.Collapsed;
         ScreenChevron.Text = "\uE70D";
     }
 
-    private void SafeToggle_Click(object sender, RoutedEventArgs e)
+    private void AutoStart_Click(object sender, RoutedEventArgs e)
     {
-        bool on = SafeAreas.Visibility != Visibility.Visible;
-        SafeAreas.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        SafeCheck.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        Settings.Current.ShowSafeAreas = on;
-        Settings.Current.Save();
+        try { AutoStart.Enabled = !AutoStart.Enabled; }
+        catch (Exception ex) { ErrorLog.Write("Lancement avec Windows", ex); }
+        AutoStartCheck.Visibility = AutoStart.Enabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ScreenToggle_Click(object sender, RoutedEventArgs e)
@@ -411,8 +455,12 @@ public partial class MainWindow : Window
         };
         if (update) SensorsStatus.Foreground = UpdateBrush;
         else SensorsStatus.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        OptionsBadge.Visibility = update ? Visibility.Visible : Visibility.Collapsed;
+        ApplyBadge();
     }
+
+    /// <summary>Pastille orange : le service des températures ou l'application a une mise à jour.</summary>
+    private void ApplyBadge() =>
+        OptionsBadge.Visibility = AnySensorsUpdate || _release != null ? Visibility.Visible : Visibility.Collapsed;
 
     private async void SensorsEntry_Click(object sender, RoutedEventArgs e)
     {
@@ -524,6 +572,7 @@ public partial class MainWindow : Window
     private void ReopenSensorsPage()
     {
         if (Flyout.IsOpen) return;
+        PageUpdate.Visibility = Visibility.Collapsed;
         PageMain.Visibility = Visibility.Collapsed;
         PagePicker.Visibility = Visibility.Collapsed;
         PageSensors.Visibility = Visibility.Visible;

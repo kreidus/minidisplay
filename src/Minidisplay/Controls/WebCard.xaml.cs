@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -52,6 +51,14 @@ public partial class WebCard : UserControl
     private bool _started;
     private bool _disposed;
 
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+    private bool IsCursorOverPage() =>
+        Web.Handle != IntPtr.Zero && GetCursorPos(out var p) && GetWindowRect(Web.Handle, out var r) &&
+        p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+
     /// <summary>Tuile retirée : la page est fermée (un salon vocal en cours est quitté).</summary>
     public void Dispose()
     {
@@ -82,11 +89,14 @@ public partial class WebCard : UserControl
             await core.AddScriptToExecuteOnDocumentCreatedAsync(TypingScript);
             core.WebMessageReceived += (_, e) =>
             {
-                if (e.TryGetWebMessageAsString() == "typing") TypingStarted?.Invoke();
+                // Une page peut envoyer n'importe quoi, quand elle veut : on n'écoute que « typing » pendant que la souris
+                // est sur la tuile, pour qu'elle ne puisse pas prendre le clavier toute seule
+                if (e.WebMessageAsJson == "\"typing\"" && IsCursorOverPage()) TypingStarted?.Invoke();
             };
 
             if (_discord) core.PermissionRequested += OnPermissionRequested;   // ailleurs, WebView2 demande à l'utilisateur
-            core.NewWindowRequested += OnNewWindowRequested;
+            core.NewWindowRequested += (_, e) => WebPopups.Handle(this, core, e, IsOwnSite);
+            core.ProcessFailed += (_, e) => OnProcessFailed(e.ProcessFailedKind);
 
             string url = _homeUrl;
 #if DEBUG
@@ -124,18 +134,22 @@ public partial class WebCard : UserControl
             e.State = CoreWebView2PermissionState.Allow;
     }
 
-    private bool IsOwnSite(string uri) => _discord
-        ? IsDiscordHost(uri)
-        : Uri.TryCreate(uri, UriKind.Absolute, out var u) && u.Host.Equals(new Uri(_homeUrl).Host, StringComparison.OrdinalIgnoreCase);
+    private bool IsOwnSite(Uri uri) => _discord
+        ? IsDiscordHost(uri.AbsoluteUri)
+        : uri.Host.Equals(new Uri(_homeUrl).Host, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Les liens vers d'autres sites s'ouvrent dans le navigateur de l'utilisateur ; ceux du site restent dans la tuile.</summary>
-    private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    /// <summary>La page ne répond plus : la tuile doit être recréée.</summary>
+    public event Action? Failed;
+
+    private void OnProcessFailed(CoreWebView2ProcessFailedKind kind)
     {
-        e.Handled = true;
-        if (IsOwnSite(e.Uri)) { Web.CoreWebView2.Navigate(e.Uri); return; }
-        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp))
+        Services.ErrorLog.Write((_discord ? "Discord : " : "Tuile web : ") + kind);
+        if (_disposed) return;
+        if (kind == CoreWebView2ProcessFailedKind.RenderProcessExited) Web.CoreWebView2.Reload();
+        else if (kind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
         {
-            try { Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); } catch { /* sans navigateur */ }
+            _ready = false;
+            Dispatcher.BeginInvoke(() => Failed?.Invoke());
         }
     }
 

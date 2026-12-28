@@ -8,7 +8,7 @@
         WindowStartupLocation="Manual" Background="{DynamicResource BgBrush}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
-        FontFamily="Segoe UI Variable, Segoe UI" Foreground="{DynamicResource TextBrush}">
+        FontFamily="Segoe UI Variable, Segoe UI" FontWeight="Medium" Foreground="{DynamicResource TextBrush}">
 
     <!-- Root : dimensionné en pixels physiques par le code (voir ApplyScale) -->
     <Grid x:Name="Root" HorizontalAlignment="Left" VerticalAlignment="Top" Width="1920" Height="450">
@@ -51,6 +51,9 @@
                                 </Grid>
                             </Button>
                             <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsDragged}" Value="True">
+                                    <Setter TargetName="Btn" Property="Opacity" Value="0.55"/>
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding IsRunning}" Value="True">
                                     <Setter TargetName="Ind" Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
@@ -86,20 +89,11 @@
 
                 <!-- Horloge (marge droite 16 px + relevée de 3 px : la date ne doit pas être mangée par l'angle) -->
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,16,4">
-                    <TextBlock x:Name="ClockTime" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Right" Text="00:00" LineHeight="21" LineStackingStrategy="BlockLineHeight"/>
+                    <TextBlock x:Name="ClockTime" FontSize="17" FontWeight="Bold" HorizontalAlignment="Right" Text="00:00" LineHeight="21" LineStackingStrategy="BlockLineHeight"/>
                     <TextBlock x:Name="ClockDate" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" LineHeight="14" LineStackingStrategy="BlockLineHeight"/>
                 </StackPanel>
             </Grid>
         </Border>
-
-        <!-- ===== Calque d'aide : zones masquées par la coque (haut 5 px + coins 10x10 px) ===== -->
-        <Grid x:Name="SafeAreas" Grid.RowSpan="2" IsHitTestVisible="False" Visibility="Collapsed">
-            <Rectangle Height="5" VerticalAlignment="Top" Fill="#99FF0000"/>
-            <Rectangle Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="#99FF0000"/>
-            <Rectangle Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="#99FF0000"/>
-            <Rectangle Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Fill="#99FF0000"/>
-            <Rectangle Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="#99FF0000"/>
-        </Grid>
 
         <!-- ===== Menu d'options (style Windows 11) ===== -->
         <Popup x:Name="Flyout" PlacementTarget="{Binding ElementName=OptionsButton}" Placement="Top"
@@ -107,7 +101,7 @@
                PopupAnimation="Fade">
             <Border x:Name="FlyoutRoot" Margin="14" Width="320" Padding="6" CornerRadius="8"
                     Background="{DynamicResource FlyoutBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                    TextElement.Foreground="{DynamicResource TextBrush}" TextElement.FontFamily="Segoe UI Variable, Segoe UI">
+                    TextElement.Foreground="{DynamicResource TextBrush}" TextElement.FontFamily="Segoe UI Variable, Segoe UI" TextElement.FontWeight="Medium">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.5"/>
                 </Border.Effect>
@@ -117,7 +111,7 @@
                         <!-- Lignes un peu plus basses ici : le menu complet doit tenir au-dessus de la barre sur 450 px -->
                         <StackPanel.Resources>
                             <Style x:Key="FlyoutButton" TargetType="Button" BasedOn="{StaticResource FlyoutButton}">
-                                <Setter Property="Height" Value="34"/>
+                                <Setter Property="Height" Value="32"/>
                             </Style>
                         </StackPanel.Resources>
 
@@ -156,12 +150,12 @@
                         </Button>
                         <StackPanel x:Name="ScreenList" Margin="30,0,0,0" Visibility="Collapsed"/>
 
-                        <Button Style="{StaticResource FlyoutButton}" Click="SafeToggle_Click">
+                        <Button x:Name="AutoStartButton" Style="{StaticResource FlyoutButton}" Click="AutoStart_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE9A6;"/>
-                                <TextBlock Grid.Column="1" Text="Afficher les zones masquées" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="SafeCheck" Grid.Column="2" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource AccentBrush}" Text="&#xE73E;" Visibility="Collapsed"/>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE7B5;"/>
+                                <TextBlock Grid.Column="1" Text="Lancer avec Windows" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="AutoStartCheck" Grid.Column="2" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource AccentBrush}" Text="&#xE73E;" Visibility="Collapsed"/>
                             </Grid>
                         </Button>
 
@@ -176,23 +170,32 @@
                             </Grid>
                         </Button>
 
+                        <Button Style="{StaticResource FlyoutButton}" Click="UpdateEntry_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE895;"/>
+                                <TextBlock Grid.Column="1" Text="Mise à jour de Minidisplay" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="UpdateStatus" Grid.Column="2" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+
                         <Rectangle Height="1" Margin="8,4" Fill="{DynamicResource LineBrush}"/>
 
-                        <Button Style="{StaticResource FlyoutButton}" Click="Reduce_Click">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE921;"/>
-                                <TextBlock Grid.Column="1" Text="Réduire dans la barre des tâches" VerticalAlignment="Center"/>
-                            </Grid>
-                        </Button>
-
-                        <Button Style="{StaticResource FlyoutButton}" Click="Quit_Click">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE711;"/>
-                                <TextBlock Grid.Column="1" Text="Quitter Minidisplay" VerticalAlignment="Center"/>
-                            </Grid>
-                        </Button>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Button Style="{StaticResource FlyoutButton}" Click="Reduce_Click" ToolTip="Réduire dans la barre des tâches">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE921;" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Réduire" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="1" Style="{StaticResource FlyoutButton}" Click="Quit_Click" ToolTip="Quitter Minidisplay">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE711;" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Quitter" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
 
                         <Rectangle Height="1" Margin="8,4" Fill="{DynamicResource LineBrush}"/>
 
@@ -219,7 +222,7 @@
                         <Button Style="{StaticResource FlyoutButton}" Click="Back_Click" Margin="0,1,0,4">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE72B;" Margin="0,0,12,0"/>
-                                <TextBlock Text="Service des températures" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock Text="Service des températures" FontWeight="Bold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <TextBlock x:Name="SensorsInfo" TextWrapping="Wrap" FontSize="12.5" LineHeight="18" Margin="10,2,10,8"
@@ -232,7 +235,7 @@
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <TextBlock x:Name="SensorsActionGlyph" Style="{StaticResource Glyph}" Foreground="{DynamicResource AccentBrush}"/>
-                                <TextBlock x:Name="SensorsActionText" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="SensorsActionText" Grid.Column="1" VerticalAlignment="Center" FontWeight="Bold"/>
                             </Grid>
                         </Button>
                         <!-- Mise à jour du pilote PawnIO (visible seulement si winget en propose une) -->
@@ -240,7 +243,7 @@
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE777;" Foreground="{DynamicResource AccentBrush}"/>
-                                <TextBlock x:Name="SensorsActionPawnText" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Text="Mettre à jour le pilote PawnIO"/>
+                                <TextBlock x:Name="SensorsActionPawnText" Grid.Column="1" VerticalAlignment="Center" FontWeight="Bold" Text="Mettre à jour le pilote PawnIO"/>
                             </Grid>
                         </Button>
                         <!-- Deuxième action (désinstaller) quand une mise à jour est proposée -->
@@ -249,6 +252,48 @@
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE74D;"/>
                                 <TextBlock Grid.Column="1" Text="Désinstaller le service" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Page : mise à jour de Minidisplay -->
+                    <StackPanel x:Name="PageUpdate" Visibility="Collapsed">
+                        <Button Style="{StaticResource FlyoutButton}" Click="Back_Click" Margin="0,1,0,4">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE72B;" Margin="0,0,12,0"/>
+                                <TextBlock Text="Mise à jour de Minidisplay" FontWeight="Bold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="UpdateInfo" TextWrapping="Wrap" FontSize="12.5" LineHeight="18" Margin="10,2,10,8"
+                                   Foreground="{DynamicResource MutedBrush}"/>
+                        <TextBlock x:Name="UpdateResult" TextWrapping="Wrap" FontSize="12.5" LineHeight="18" Margin="10,0,10,8" Visibility="Collapsed"/>
+                        <Button x:Name="UpdateAction" Style="{StaticResource FlyoutButton}" Click="UpdateAction_Click" Visibility="Collapsed">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE896;" Foreground="{DynamicResource AccentBrush}"/>
+                                <TextBlock x:Name="UpdateActionText" Grid.Column="1" VerticalAlignment="Center" FontWeight="Bold"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource FlyoutButton}" Click="AutoUpdate_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE823;"/>
+                                <TextBlock Grid.Column="1" Text="Installer au démarrage" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="AutoUpdateCheck" Grid.Column="2" Style="{StaticResource Glyph}" FontSize="14" Foreground="{DynamicResource AccentBrush}" Text="&#xE73E;" Visibility="Collapsed"/>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="UpdateRecheck" Style="{StaticResource FlyoutButton}" Click="UpdateRecheck_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE72C;"/>
+                                <TextBlock Grid.Column="1" Text="Rechercher à nouveau" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource FlyoutButton}" Click="UpdateNotes_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE8A7;"/>
+                                <TextBlock Grid.Column="1" Text="Voir les nouveautés sur GitHub" VerticalAlignment="Center"/>
                             </Grid>
                         </Button>
                     </StackPanel>
@@ -264,7 +309,7 @@
                         <Button Style="{StaticResource FlyoutButton}" Click="Back_Click" Margin="0,1,0,4">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE72B;" Margin="0,0,12,0"/>
-                                <TextBlock Text="Épingler une application" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock Text="Épingler une application" FontWeight="Bold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
 

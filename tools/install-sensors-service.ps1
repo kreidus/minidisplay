@@ -42,9 +42,7 @@ try {
     # --- Publication dans Program Files (dossier réservé aux administrateurs) ---------------
     # Le service tourne en compte système : il ne doit pas exécuter de code situé dans un dossier modifiable par l'utilisateur.
     Write-Host "Compilation et copie vers $InstallDir ..."
-    # Sans -r win-x64 : avec un identifiant d'exécution, les fichiers sont aplatis et LibreHardwareMonitor échoue
-    # au démarrage (ArgumentNullException 'identity' dans Mutexes.Open).
-    dotnet publish $Project -c Release -o $InstallDir | Out-Null
+    dotnet publish $Project -c Release -p:DebugType=none -o $InstallDir | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "La compilation du service a échoué." }
 
     # --- Création du service ------------------------------------------------------------------

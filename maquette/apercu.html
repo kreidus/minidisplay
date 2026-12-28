@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Minidisplay, capture d'illustration (données fictives)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1920px; height: 450px; overflow: hidden; background: #0b0b0e; color: #f2f3f5;
+         font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; font-weight: 600; }
+  .card { position: absolute; top: 5px; height: 399px; background: #17181d; border: 1px solid #2a2c35; border-radius: 12px; overflow: hidden; }
+  .head { position: absolute; left: 18px; top: 17px; font-size: 11px; font-weight: 700; color: #8b8f9a; }
+  .fl { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-weight: 400; font-style: normal; }
+  .bar { position: absolute; left: 0; top: 408px; width: 1920px; height: 42px; background: #202026; border-top: 1px solid #2a2c35; }
+
+  .metric { position: absolute; left: 18px; width: 343px; height: 112px; }
+  .metric .t { font-size: 11px; font-weight: 700; color: #8b8f9a; white-space: nowrap; }
+  .metric .v { position: absolute; top: 19px; font-size: 30px; font-weight: 700; }
+  .metric .r { right: 0; }
+  .metric svg { position: absolute; left: 0; bottom: 4px; }
+  .sep { position: absolute; left: 18px; width: 343px; height: 1px; background: #2a2c35; }
+
+  .cover { position: absolute; left: 106px; top: 43px; width: 262px; height: 262px; border-radius: 10px; }
+  .time { position: absolute; top: 314px; font-size: 11px; color: #8b8f9a; }
+  .track { position: absolute; left: 54px; top: 318px; width: 366px; height: 5px; border-radius: 3px; background: #2a2c35; }
+  .track i { display: block; width: 42%; height: 100%; border-radius: 3px; background: #5b8cff; }
+  .song { position: absolute; left: 14px; top: 340px; font-size: 20px; font-weight: 700; }
+  .artist { position: absolute; left: 14px; top: 366px; font-size: 14px; color: #8b8f9a; }
+  .ctl { position: absolute; top: 351px; font-size: 16px; }
+  .play { position: absolute; left: 370px; top: 337px; width: 46px; height: 46px; border-radius: 23px; background: #f2f3f5; color: #17181d;
+          display: flex; align-items: center; justify-content: center; font-size: 16px; }
+
+  .side { position: absolute; left: 0; top: 0; width: 230px; height: 100%; background: #1c1d23; padding: 18px 12px; font-size: 14px; color: #a9adb8; }
+  .side h4 { font-size: 11px; color: #8b8f9a; margin: 0 0 8px 8px; font-weight: 700; }
+  .side div { padding: 6px 8px; border-radius: 6px; margin-bottom: 2px; }
+  .side .on { background: #2c2e37; color: #fff; }
+  .side .who { padding: 4px 8px 4px 28px; font-size: 13px; }
+  .msg { position: absolute; left: 254px; width: 760px; display: flex; gap: 12px; font-size: 14px; }
+  .av { width: 36px; height: 36px; border-radius: 18px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .msg b { display: block; font-weight: 700; }
+  .msg b small { color: #8b8f9a; font-weight: 600; margin-left: 8px; font-size: 11px; }
+  .msg p { color: #cfd2da; margin-top: 2px; }
+  .input { position: absolute; left: 254px; right: 18px; bottom: 16px; height: 42px; border-radius: 9px; background: #22242b; color: #6f7380;
+           font-size: 14px; padding: 11px 16px; }
+
+  .ico { position: absolute; top: 6px; width: 30px; height: 30px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 17px; color: #fff; }
+  .dot { position: absolute; top: 37px; width: 6px; height: 3px; border-radius: 2px; background: #8b8f9a; }
+  .tool { position: absolute; top: 12px; font-size: 17px; }
+</style>
+</head>
+<body>
+
+<div class="card" style="left:5px;width:380px">
+  <div class="head">SYSTÈME</div>
+  <div class="metric" style="top:43px">
+    <div class="t">PROCESSEUR&ensp;·&ensp;Ryzen 7 7800X3D&ensp;·&ensp;4,6 GHz</div>
+    <div class="v" style="color:#5b8cff">23 %</div><div class="v r" style="color:#5b8cff">54 °C</div>
+    <svg width="343" height="42"><path d="M0 34 L28 30 L57 33 L86 22 L114 26 L143 12 L171 24 L200 29 L229 18 L257 27 L286 31 L314 25 L343 28 V42 H0Z" fill="#5b8cff" opacity=".2"/><path d="M0 34 L28 30 L57 33 L86 22 L114 26 L143 12 L171 24 L200 29 L229 18 L257 27 L286 31 L314 25 L343 28" fill="none" stroke="#5b8cff" stroke-width="2"/></svg>
+  </div>
+  <div class="sep" style="top:156px"></div>
+  <div class="metric" style="top:164px">
+    <div class="t">GRAPHIQUE&ensp;·&ensp;GeForce RTX 4070&ensp;·&ensp;Mém. 5,1 Go</div>
+    <div class="v" style="color:#3ecf8e">61 %</div><div class="v r" style="color:#3ecf8e">66 °C</div>
+    <svg width="343" height="42"><path d="M0 26 L28 24 L57 17 L86 19 L114 11 L143 15 L171 8 L200 18 L229 14 L257 10 L286 17 L314 12 L343 15 V42 H0Z" fill="#3ecf8e" opacity=".2"/><path d="M0 26 L28 24 L57 17 L86 19 L114 11 L143 15 L171 8 L200 18 L229 14 L257 10 L286 17 L314 12 L343 15" fill="none" stroke="#3ecf8e" stroke-width="2"/></svg>
+  </div>
+  <div class="sep" style="top:277px"></div>
+  <div class="metric" style="top:285px">
+    <div class="t">MÉMOIRE</div>
+    <div class="v" style="color:#f5a623">38 %</div><div class="v r" style="color:#f5a623">12,2 / 31,8 Go</div>
+    <svg width="343" height="42"><path d="M0 27 L86 26 L143 27 L200 25 L257 26 L343 26 V42 H0Z" fill="#f5a623" opacity=".2"/><path d="M0 27 L86 26 L143 27 L200 25 L257 26 L343 26" fill="none" stroke="#f5a623" stroke-width="2"/></svg>
+  </div>
+</div>
+
+<div class="card" style="left:390px;width:475px">
+  <div class="head">MUSIQUE <i class="fl">&#xE70D;</i></div>
+  <div style="position:absolute;left:277px;top:15px;font-size:13px"><i class="fl">&#xE767;</i>&emsp;80% <i class="fl" style="font-size:9px">&#xE70E;</i>&emsp;<i class="fl">&#xE721;</i>&ensp;Parcourir</div>
+  <svg class="cover" viewBox="0 0 262 262">
+    <defs><linearGradient id="ciel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241a52"/><stop offset=".65" stop-color="#a23b72"/><stop offset="1" stop-color="#f08a4b"/></linearGradient></defs>
+    <rect width="262" height="262" fill="url(#ciel)"/>
+    <circle cx="131" cy="150" r="52" fill="#ffd27a"/>
+    <path d="M0 190 L60 132 L104 184 L150 140 L210 196 L262 160 V262 H0Z" fill="#2a1b45"/>
+    <path d="M0 222 L80 190 L170 232 L262 204 V262 H0Z" fill="#150f2b"/>
+    <g fill="#fff"><circle cx="36" cy="36" r="2"/><circle cx="92" cy="58" r="1.5"/><circle cx="190" cy="30" r="2"/><circle cx="228" cy="72" r="1.5"/><circle cx="150" cy="48" r="1"/></g>
+  </svg>
+  <div class="time" style="left:14px">1:24</div><div class="track"><i></i></div><div class="time" style="right:14px">3:18</div>
+  <div class="song">Route de nuit</div><div class="artist">Les Satellites Imaginaires</div>
+  <i class="fl ctl" style="left:338px">&#xE892;</i><div class="play fl">&#xE769;</div><i class="fl ctl" style="left:432px">&#xE893;</i>
+</div>
+
+<div class="card" style="left:870px;width:1045px">
+  <div class="side">
+    <h4>SALONS</h4>
+    <div class="on"># général</div><div># captures</div><div># musique</div>
+    <h4 style="margin-top:16px">VOCAL</h4>
+    <div><i class="fl">&#xE767;</i>&ensp;Partie du soir</div>
+    <div class="who">Camille</div><div class="who">Sacha</div>
+  </div>
+  <div class="msg" style="top:28px"><div class="av" style="background:#5b8cff">C</div><div><b>Camille<small>20:41</small></b><p>On lance la partie dans dix minutes ?</p></div></div>
+  <div class="msg" style="top:96px"><div class="av" style="background:#3ecf8e">S</div><div><b>Sacha<small>20:42</small></b><p>Je finis mon repas et j'arrive.</p></div></div>
+  <div class="msg" style="top:164px"><div class="av" style="background:#f5a623">A</div><div><b>Alex<small>20:44</small></b><p>J'ai mis la playlist sur le petit écran, tout tient sur une seule ligne.</p></div></div>
+  <div class="msg" style="top:232px"><div class="av" style="background:#5b8cff">C</div><div><b>Camille<small>20:45</small></b><p>Parfait, je vous attends dans le salon vocal.</p></div></div>
+  <div class="input">Envoyer un message dans #général</div>
+</div>
+
+<div class="bar">
+  <i class="fl tool" style="left:29px">&#xE9E9;</i>
+  <div style="position:absolute;left:67px;top:8px;width:1px;height:26px;background:#2a2c35"></div>
+  <i class="fl tool" style="left:90px">&#xE950;</i><i class="fl tool" style="left:134px">&#xEC4F;</i><i class="fl tool" style="left:178px">&#xE8F2;</i>
+
+  <div class="ico fl" style="left:828px;background:#c99a2e">&#xE8B7;</div><div class="dot" style="left:840px"></div>
+  <div class="ico fl" style="left:872px;background:#2f7fd1">&#xE774;</div><div class="dot" style="left:881px;width:12px;background:#5b8cff"></div>
+  <div class="ico fl" style="left:916px;background:#4a5bd4">&#xE715;</div><div class="dot" style="left:928px"></div>
+  <div class="ico fl" style="left:960px;background:#7a4bb8">&#xE756;</div><div class="dot" style="left:972px"></div>
+  <div class="ico fl" style="left:1004px;background:#2e8b6d">&#xE70B;</div>
+  <div class="ico fl" style="left:1048px;background:#b8484f">&#xE7FC;</div><div class="dot" style="left:1060px"></div>
+
+  <div style="position:absolute;right:30px;top:3px;text-align:right">
+    <div style="font-size:17px;font-weight:700;line-height:21px">20:45</div>
+    <div style="font-size:11px;color:#8b8f9a">ven. 15/01/2027</div>
+  </div>
+</div>
+
+</body>
+</html>

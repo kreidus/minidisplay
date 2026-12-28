@@ -3,6 +3,10 @@
 Tableau de bord plein écran pour un petit écran secondaire **1920×450** sous Windows : des tuiles modulables et une barre
 des tâches dédiée.
 
+![Minidisplay : tuiles système, musique et messagerie au-dessus de la barre des tâches](docs/apercu.png)
+
+*Capture d'illustration : tout ce qu'elle affiche est fictif.*
+
 ## Fonctions
 
 **Tuiles**
@@ -18,28 +22,38 @@ des tâches dédiée.
 - Pleine largeur d'un clic, les autres tuiles continuant de fonctionner.
 - Disposition mémorisée.
 
-**Barre des tâches dédiée** : applications ouvertes et épinglées, horloge, menu des options (écran cible, épingles,
-réduction, redémarrage et arrêt du PC).
+**Barre des tâches dédiée** : applications ouvertes et épinglées, rangées dans l'ordre de ton choix, horloge, menu des
+options (écran cible, épingles, lancement avec Windows, mise à jour, réduction, redémarrage et arrêt du PC).
 
 L'écran visé est celui choisi dans les options, sinon le premier écran en 1920×450. Des marges évitent les zones
-masquées par le cadre de l'écran (5 px en haut, environ 10 px dans les angles).
+masquées par le cadre de l'écran (5 px en haut, environ 10 px dans les angles). Si cet écran est débranché ou éteint, Minidisplay
+se réduit dans la barre des tâches, puis revient avec lui.
 
-## Installation
+## Télécharger
 
-Il faut Windows 11 (ou Windows 10) 64 bits.
+Télécharge **Minidisplay.exe** depuis la [dernière version](https://github.com/kreidus/minidisplay/releases/latest),
+range-le dans un dossier à toi (par exemple `Documents\Minidisplay`), puis lance-le. Aucune installation.
 
-1. Télécharge `Minidisplay-<version>.zip` depuis la page [Releases](https://github.com/kreidus/minidisplay/releases).
-2. Extrais **tout** le contenu du zip dans un dossier.
-3. Lance `Installer.cmd`.
+**Prérequis**
 
-L'installation se fait pour ton compte, sans droits administrateur, dans `%LOCALAPPDATA%\Programs\Minidisplay`. Le
-runtime .NET est inclus. Le runtime WebView2, présent sur Windows 11, est installé s'il manque.
+- Windows 11 (ou Windows 10) 64 bits
+- [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), déjà présent sur Windows 11
 
-Ni le zip ni l'application ne sont signés : Windows SmartScreen peut afficher un avertissement au premier lancement.
+Le fichier n'est pas signé numériquement : au premier lancement, Windows SmartScreen peut afficher un avertissement
+(**Informations complémentaires**, puis **Exécuter quand même**).
 
-**Mise à jour** : relance `Installer.cmd` depuis la nouvelle version. Les réglages et les connexions sont conservés.
+**Lancement avec Windows** : menu des options > « Lancer avec Windows ».
 
-**Désinstallation** : Paramètres Windows > Applications > Minidisplay.
+**Mise à jour** : quand une version plus récente est publiée, une pastille apparaît sur le bouton des options. Menu des
+options > « Mise à jour de Minidisplay » télécharge le nouvel exe, vérifie son empreinte, remplace l'ancien et
+redémarre. L'option « Installer au démarrage » le fait sans demander. Les réglages et les connexions sont conservés.
+
+**Depuis une version 1.1.x installée par zip** : désinstalle-la d'abord (Paramètres Windows > Applications), sans
+supprimer les réglages, puis lance le nouvel exe.
+
+**Désinstallation** : décoche « Lancer avec Windows », désinstalle le service des températures depuis le menu, quitte,
+puis supprime l'exe et, si tu veux effacer les réglages, le dossier `%APPDATA%\Minidisplay`.
 
 ## Utilisation
 
@@ -50,6 +64,7 @@ Ni le zip ni l'application ne sont signés : Windows SmartScreen peut afficher u
 | Agrandir une tuile | Son bouton à gauche de la barre ; un second clic revient à la disposition |
 | Déplacer, redimensionner, retirer une tuile | Menu des options > « Organiser les tuiles » |
 | Ajouter ou supprimer une tuile web | Menu des options > « Ajouter une tuile web » |
+| Changer l'ordre des icônes de la barre | Glisser une icône à sa nouvelle place |
 
 ## Températures (facultatif)
 
@@ -68,7 +83,9 @@ Windows est demandée. Sans le service, la température affiche « –°C ».
 
 ## Données
 
-Les réglages et les sessions web sont enregistrés localement dans `%APPDATA%\Minidisplay`.
+Les réglages et les sessions web sont enregistrés localement dans `%APPDATA%\Minidisplay`. Au démarrage puis toutes les
+12 heures, Minidisplay demande à GitHub la dernière version publiée. Si le service des températures est installé, il
+vérifie aussi les versions de ses composants (winget et NuGet).
 
 ## Composants tiers
 
@@ -76,21 +93,29 @@ Les bibliothèques redistribuées et leurs licences sont listées dans [THIRD-PA
 
 ## Compiler
 
-Avec le [SDK .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) :
+Avec le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) :
 
 ```powershell
 dotnet run --project src\Minidisplay
 ```
 
-Construire l'archive d'installation (`dist\Minidisplay-<version>.zip`, PowerShell 7) :
+Construire l'exe unique, service des températures compris (`Minidisplay-build\Minidisplay.exe`) :
 
 ```powershell
-pwsh -File tools\build-installer.ps1
+dotnet publish src\Minidisplay -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o Minidisplay-build
+```
+
+Publier une version : GitHub la compile et crée une release **en brouillon**, à relire puis publier.
+
+```powershell
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 | Dossier | Contenu |
 |---|---|
-| `src/Minidisplay` | L'application (WPF, .NET 8) |
-| `src/Minidisplay.Sensors` | Le service des températures |
-| `tools` | Construction de l'archive et scripts d'installation |
-| `maquette` | Maquette de l'interface |
+| `src/Minidisplay` | L'application (WPF, .NET 10) |
+| `src/Minidisplay.Sensors` | Le service des températures, intégré à l'exe |
+| `tools` | Installation du service depuis le code source (développement) |
+| `maquette` | Maquette de l'interface et source de la capture d'illustration |
+| `docs` | Images de ce fichier |
