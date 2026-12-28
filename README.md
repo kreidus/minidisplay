@@ -1,6 +1,6 @@
 # Minidisplay
 
-Tableau de bord plein écran pour un petit écran secondaire **1920×450** sous Windows : des tuiles modulables et une barre
+Tableau de bord plein écran pour écran secondaire sous Windows : des tuiles modulables et une barre
 des tâches dédiée.
 
 ![Minidisplay : tuiles système, musique et messagerie au-dessus de la barre des tâches](docs/apercu.png)
