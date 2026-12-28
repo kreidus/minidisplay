@@ -30,9 +30,42 @@ public partial class SystemCard : UserControl
         GpuRow.Title = _gpuTitle;
         RamRow.Title = "MÉMOIRE";
 
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        timer.Tick += async (_, _) => await TickAsync();
-        timer.Start();
+        _timer.Tick += async (_, _) => await TickAsync();
+        SizeChanged += (_, _) => Arrange(ActualWidth >= 800);
+    }
+
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private bool _wide;
+
+    public void Start() => _timer.Start();
+    public void Stop() => _timer.Stop();
+
+    /// <summary>Tuile large : les trois mesures côte à côte, avec des courbes plus hautes. Sinon empilées.</summary>
+    private void Arrange(bool wide)
+    {
+        if (wide == _wide) return;
+        _wide = wide;
+
+        Metrics.RowDefinitions.Clear();
+        Metrics.ColumnDefinitions.Clear();
+        Metrics.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
+
+        FrameworkElement[] items = { CpuRow, Separator1, GpuRow, Separator2, RamRow };
+        for (int i = 0; i < items.Length; i++)
+        {
+            bool metric = i % 2 == 0;
+            var size = metric ? new GridLength(1, GridUnitType.Star) : new GridLength(1);
+            if (wide) Metrics.ColumnDefinitions.Add(new ColumnDefinition { Width = size });
+            else Metrics.RowDefinitions.Add(new RowDefinition { Height = size });
+
+            Grid.SetRow(items[i], wide ? 1 : i + 1);
+            Grid.SetColumn(items[i], wide ? i : 0);
+            items[i].Margin = wide
+                ? new Thickness(metric ? (i == 0 ? 0 : 22) : 0, 2, metric && i < 4 ? 22 : 0, 0)
+                : new Thickness(0, i == 0 ? 2 : metric ? 8 : 0, 0, metric && i < 4 ? 8 : 0);
+        }
+        if (wide) Metrics.RowDefinitions.Add(new RowDefinition());
+        Grid.SetColumnSpan(Header, wide ? items.Length : 1);
     }
 
     private static void Push(List<double> list, double value)

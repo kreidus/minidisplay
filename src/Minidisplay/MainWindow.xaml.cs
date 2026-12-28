@@ -18,21 +18,16 @@ public partial class MainWindow : Window
     private bool _appsLoaded;
     private IntPtr _hwnd;
     private IntPtr _foregroundAtOpen;
-    private DateTime _flyoutClosedAt = DateTime.MinValue;
     private MonitorInfo _monitor = MonitorService.Resolve(Settings.Current.MonitorDevice);
 
     public MainWindow()
     {
         InitializeComponent();
         TaskbarList.ItemsSource = _taskbar.Items;
-        // La fenêtre ne prend jamais le focus, sauf pour le mode « Parcourir » de la musique ou pour taper dans Discord
-        MusicModule.BrowseModeChanged += on => { _musicBrowse = on; UpdateInteractive(); };
-        DiscordModule.TypingStarted += () =>
-        {
-            if (_discordTyping) return;      // déjà actif : on ne reprend pas le focus à chaque clic
-            _discordTyping = true; UpdateInteractive(); DiscordModule.FocusWeb();
-        };
-        Deactivated += (_, _) => { if (_discordTyping) { _discordTyping = false; UpdateInteractive(); } };
+        // La fenêtre ne prend jamais le focus, sauf pour le mode « Parcourir » de la musique ou pour taper au clavier
+        InitTiles();
+        Controls.MenuButton.Attach(OptionsButton, Flyout);
+        Deactivated += (_, _) => { if (_webTyping) { _webTyping = false; UpdateInteractive(); } };
         _armTimer.Tick += (_, _) => DisarmPower();
         AppList.ItemsSource = _apps;
         SafeAreas.Visibility = Settings.Current.ShowSafeAreas ? Visibility.Visible : Visibility.Collapsed;
@@ -79,8 +74,9 @@ public partial class MainWindow : Window
     /// En mode « Parcourir » du lecteur web, elle doit pouvoir le prendre pour la saisie clavier (connexion, recherche).
     /// </summary>
     private bool _musicBrowse;
-    private bool _discordTyping;
-    private void UpdateInteractive() => SetInteractive(_musicBrowse || _discordTyping);
+    private bool _webTyping;     // saisie dans Discord ou une tuile web
+    private bool _formOpen;      // saisie d'une adresse
+    private void UpdateInteractive() => SetInteractive(_musicBrowse || _webTyping || _formOpen);
 
     private void SetInteractive(bool interactive)
     {
@@ -217,15 +213,10 @@ public partial class MainWindow : Window
 
     private void OptionsButton_Click(object sender, RoutedEventArgs e)
     {
-        // Un clic sur le bouton alors que le menu est ouvert le referme : on ne le rouvre pas aussitôt
-        if (Flyout.IsOpen || (DateTime.Now - _flyoutClosedAt).TotalMilliseconds < 250) return;
-
         ShowMainPage();
         _foregroundAtOpen = NativeMethods.GetForegroundWindow();
         Flyout.IsOpen = true;
     }
-
-    private void Flyout_Closed(object? sender, EventArgs e) => _flyoutClosedAt = DateTime.Now;
 
     private void ShowMainPage()
     {

@@ -13,8 +13,15 @@
 
             <!-- Barre du haut : titre du module + navigation -->
             <Grid Grid.Row="0">
-                <TextBlock Text="YOUTUBE MUSIC" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
-                           Foreground="{DynamicResource MutedBrush}"/>
+                <!-- Nom du service : ouvre la liste des services -->
+                <Button x:Name="ServiceButton" Style="{StaticResource FlyoutButton}" Height="30" Padding="6,0" Margin="-6,0,0,0"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" Click="Service_Click" ToolTip="Changer de service de musique">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="ServiceName" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="150"
+                                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"/>
+                        <TextBlock Style="{StaticResource Glyph}" FontSize="9" Text="&#xE70D;" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                    </StackPanel>
+                </Button>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <!-- Volume : mute + pourcentage (ouvre le slider vertical) -->
                     <Button x:Name="MuteButton" Style="{StaticResource FlyoutButton}" Height="30" Width="34" Padding="0"
@@ -44,6 +51,11 @@
             <Grid Grid.Row="1">
                 <!-- Vue « lecture en cours » (interface Minidisplay) -->
                 <Grid x:Name="PlayerView">
+                    <!-- Placement ajusté selon la largeur de la tuile (voir Arrange) -->
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
@@ -51,7 +63,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- Pochette : carrée, centrée, la plus grande possible dans la hauteur disponible (Viewbox = proportions conservées) -->
-                    <Viewbox Grid.Row="0" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Viewbox x:Name="CoverBox" Grid.Row="0" Grid.ColumnSpan="2" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Border Width="400" Height="400" CornerRadius="26" Background="{DynamicResource Card2Brush}">
                             <Grid>
                                 <TextBlock x:Name="ArtGlyph" Style="{StaticResource Glyph}" FontSize="120" Text="&#xEC4F;"
@@ -66,7 +78,7 @@
                     </Viewbox>
 
                     <!-- Progression (clic pour se déplacer dans le titre) -->
-                    <Grid Grid.Row="1" Margin="0,6,0,0" Height="20">
+                    <Grid x:Name="ProgressRow" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Height="20">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="40"/>
                             <ColumnDefinition Width="*"/>
@@ -81,7 +93,7 @@
                     </Grid>
 
                     <!-- Texte à gauche (titre et artiste défilent séparément s'ils sont trop longs), contrôles réduits à droite -->
-                    <Grid Grid.Row="2" Margin="0,4,0,0">
+                    <Grid x:Name="InfoRow" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,4,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
@@ -110,10 +122,20 @@
                 <wv2:WebView2 x:Name="Web" Width="2" Height="2" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
             </Grid>
 
+            <Popup x:Name="ServicePopup" PlacementTarget="{Binding ElementName=ServiceButton}" Placement="Bottom"
+                   StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                <Border x:Name="ServiceMenu" Margin="12" Width="240" Padding="5" CornerRadius="8"
+                        Background="{DynamicResource FlyoutBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        TextElement.Foreground="{DynamicResource TextBrush}" TextElement.FontFamily="Segoe UI Variable, Segoe UI">
+                    <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="ServiceList"/>
+                    </ScrollViewer>
+                </Border>
+            </Popup>
+
             <!-- Slider vertical de volume (s'ouvre sous le bouton de pourcentage) -->
             <Popup x:Name="VolPopup" PlacementTarget="{Binding ElementName=VolButton}" Placement="Bottom"
-                   HorizontalOffset="-14" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
-                   Closed="VolPopup_Closed">
+                   HorizontalOffset="-14" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
                 <Border Margin="12" Width="56" Height="200" CornerRadius="8" Padding="0,12"
                         Background="{DynamicResource FlyoutBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                     <Border.Effect>

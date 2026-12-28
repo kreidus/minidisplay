@@ -62,7 +62,7 @@ INSTALLATION
 
 CE QUI EST INCLUS
 - Le runtime .NET : rien d'autre à installer pour l'application.
-- Le runtime WebView2 (modules YouTube Music et Discord) : déjà présent sur Windows 11 ;
+- Le runtime WebView2 (tuiles musique, Discord et web) : déjà présent sur Windows 11 ;
   sinon l'installation le télécharge et l'installe (connexion Internet nécessaire).
 
 TEMPÉRATURES CPU / GPU (facultatif)

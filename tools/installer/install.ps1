@@ -1,7 +1,7 @@
 ﻿<#
   Installe Minidisplay pour l'utilisateur courant (aucun droit administrateur nécessaire).
   - copie l'application (runtime .NET inclus) dans %LOCALAPPDATA%\Programs\Minidisplay
-  - vérifie / installe le runtime WebView2 (nécessaire aux modules YouTube Music et Discord)
+  - vérifie / installe le runtime WebView2 (nécessaire aux tuiles musique, Discord et web)
   - crée un raccourci dans le menu Démarrer et une entrée « Applications installées »
   Compatible Windows PowerShell 5.1.
 #>
@@ -62,7 +62,7 @@ try {
     $wv = Get-WebView2Version
     if ($wv) { Say "  [1/4] Runtime WebView2 : présent ($wv)" 'Green' }
     elseif (Install-WebView2) { Say "  [1/4] Runtime WebView2 : installé ($(Get-WebView2Version))" 'Green' }
-    else { Say '  [1/4] Runtime WebView2 introuvable : les modules YouTube Music et Discord ne s''afficheront pas. Installe-le depuis https://developer.microsoft.com/microsoft-edge/webview2/' 'Yellow' }
+    else { Say '  [1/4] Runtime WebView2 introuvable : les tuiles musique, Discord et web ne s''afficheront pas. Installe-le depuis https://developer.microsoft.com/microsoft-edge/webview2/' 'Yellow' }
 
     # 2) Arrêt de l'instance déjà installée (mise à jour)
     $running = Get-Process -Name 'Minidisplay' -ErrorAction SilentlyContinue | Where-Object {

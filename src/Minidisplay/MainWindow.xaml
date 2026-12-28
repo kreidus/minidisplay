@@ -19,23 +19,10 @@
 
         <!-- ===== Zone des modules (haut) : 5 px masqués par la coque, puis 4 px de bordure et d'espacement ===== -->
         <Grid Grid.Row="0" Margin="4,5,4,4">
-            <Grid.ColumnDefinitions>
-                <!-- Répartition 25 % / 50 % / 25 % -->
-                <ColumnDefinition Width="1*"/>
-                <ColumnDefinition Width="4"/>
-                <ColumnDefinition Width="2*"/>
-                <ColumnDefinition Width="4"/>
-                <ColumnDefinition Width="1*"/>
-            </Grid.ColumnDefinitions>
-
-            <!-- 25 % : YouTube Music -->
-            <c:MusicCard x:Name="MusicModule" Grid.Column="0"/>
-
-            <!-- 50 % : Discord (client web) -->
-            <c:DiscordCard x:Name="DiscordModule" Grid.Column="2"/>
-
-            <!-- 25 % : Système -->
-            <c:SystemCard x:Name="SystemModule" Grid.Column="4"/>
+            <!-- Tuiles : colonnes construites par le code selon la disposition (MainWindow.Tiles.cs) -->
+            <Grid x:Name="TilesHost"/>
+            <c:LayoutEditor x:Name="Editor" Visibility="Collapsed"/>
+            <c:SiteForm x:Name="Form" Visibility="Collapsed"/>
         </Grid>
 
         <!-- ===== Barre des tâches dédiée =====
@@ -78,7 +65,8 @@
                 </ItemsControl>
 
                 <!-- Bouton options (à gauche) -->
-                <Button Grid.Column="0" x:Name="OptionsButton" Style="{StaticResource TbButton}" Click="OptionsButton_Click" ToolTip="Options Minidisplay">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="OptionsButton" Style="{StaticResource TbButton}" Click="OptionsButton_Click" ToolTip="Options Minidisplay">
                 <Grid Width="20" Height="20">
                     <Viewbox Width="20" Height="20">
                         <Canvas Width="24" Height="24">
@@ -92,6 +80,9 @@
                              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-3,0" Visibility="Collapsed"/>
                 </Grid>
                 </Button>
+                <!-- Tuiles en pleine largeur (boutons construits par le code) -->
+                <StackPanel x:Name="TileButtons" Orientation="Horizontal"/>
+                </StackPanel>
 
                 <!-- Horloge (marge droite 16 px + relevée de 3 px : la date ne doit pas être mangée par l'angle) -->
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,16,4">
@@ -113,7 +104,7 @@
         <!-- ===== Menu d'options (style Windows 11) ===== -->
         <Popup x:Name="Flyout" PlacementTarget="{Binding ElementName=OptionsButton}" Placement="Top"
                HorizontalOffset="-12" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True"
-               PopupAnimation="Fade" Closed="Flyout_Closed">
+               PopupAnimation="Fade">
             <Border x:Name="FlyoutRoot" Margin="14" Width="320" Padding="6" CornerRadius="8"
                     Background="{DynamicResource FlyoutBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                     TextElement.Foreground="{DynamicResource TextBrush}" TextElement.FontFamily="Segoe UI Variable, Segoe UI">
@@ -123,7 +114,28 @@
                 <Grid>
                     <!-- Page principale -->
                     <StackPanel x:Name="PageMain">
-                        <TextBlock Text="Minidisplay" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="10,6,0,6"/>
+                        <!-- Lignes un peu plus basses ici : le menu complet doit tenir au-dessus de la barre sur 450 px -->
+                        <StackPanel.Resources>
+                            <Style x:Key="FlyoutButton" TargetType="Button" BasedOn="{StaticResource FlyoutButton}">
+                                <Setter Property="Height" Value="34"/>
+                            </Style>
+                        </StackPanel.Resources>
+
+                        <Button Style="{StaticResource FlyoutButton}" Click="Organize_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE9F9;"/>
+                                <TextBlock Grid.Column="1" Text="Organiser les tuiles" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+
+                        <Button Style="{StaticResource FlyoutButton}" Click="AddWebTile_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE774;"/>
+                                <TextBlock Grid.Column="1" Text="Ajouter une tuile web" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
 
                         <Button Style="{StaticResource FlyoutButton}" Click="PinApp_Click">
                             <Grid>
@@ -153,7 +165,7 @@
                             </Grid>
                         </Button>
 
-                        <Rectangle Height="1" Margin="8,6" Fill="{DynamicResource LineBrush}"/>
+                        <Rectangle Height="1" Margin="8,4" Fill="{DynamicResource LineBrush}"/>
 
                         <Button Style="{StaticResource FlyoutButton}" Click="SensorsEntry_Click">
                             <Grid>
@@ -164,7 +176,7 @@
                             </Grid>
                         </Button>
 
-                        <Rectangle Height="1" Margin="8,6" Fill="{DynamicResource LineBrush}"/>
+                        <Rectangle Height="1" Margin="8,4" Fill="{DynamicResource LineBrush}"/>
 
                         <Button Style="{StaticResource FlyoutButton}" Click="Reduce_Click">
                             <Grid>
@@ -182,7 +194,7 @@
                             </Grid>
                         </Button>
 
-                        <Rectangle Height="1" Margin="8,6" Fill="{DynamicResource LineBrush}"/>
+                        <Rectangle Height="1" Margin="8,4" Fill="{DynamicResource LineBrush}"/>
 
                         <!-- Alimentation du PC : un premier clic arme le bouton, le second (dans les 4 s) confirme -->
                         <Grid>

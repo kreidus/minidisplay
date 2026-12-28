@@ -7,14 +7,19 @@ using Microsoft.Web.WebView2.Core;
 namespace Minidisplay.Controls;
 
 /// <summary>
-/// Module Discord : le client web officiel (discord.com/app) dans un WebView2, connecté au compte de l'utilisateur.
-/// La page remplit toute la carte ; les contrôles (micro, casque, salons...) sont ceux de Discord lui-même.
-/// Les notifications sont laissées à WebView2 / Windows.
+/// Une page web qui remplit toute la tuile : Discord (client web officiel) ou un site ajouté par l'utilisateur.
+/// Les contrôles sont ceux de la page. La connexion à chaque site est conservée.
 /// </summary>
-public partial class DiscordCard : UserControl
+public partial class WebCard : UserControl
 {
-    private const string HomeUrl = "https://discord.com/app";
-    private const double Zoom = 0.8;                       // la carte fait ~950 px de large : on réduit un peu l'interface
+    private const string DiscordUrl = "https://discord.com/app";
+    private const double Zoom = 0.8;                       // les tuiles sont basses : on réduit un peu l'interface
+
+    private readonly string _homeUrl;
+    private readonly bool _discord;                        // seul Discord reçoit micro, caméra et notifications d'office
+
+    public static WebCard Discord() => new(DiscordUrl, discord: true);
+    public static WebCard Site(string url) => new(url, discord: false);
     private const double InnerRadius = 11;                 // rayon du cadre (12) moins l'épaisseur de la bordure (1)
 
 #if DEBUG
@@ -36,10 +41,23 @@ public partial class DiscordCard : UserControl
 
     private bool _ready;
 
-    public DiscordCard()
+    private WebCard(string url, bool discord)
     {
+        (_homeUrl, _discord) = (url, discord);
         InitializeComponent();
-        Loaded += async (_, _) => await InitWebAsync();
+        Web.HostResized += ApplyRoundClip;
+        Loaded += async (_, _) => { if (!_started) { _started = true; await InitWebAsync(); } };
+    }
+
+    private bool _started;
+    private bool _disposed;
+
+    /// <summary>Tuile retirée : la page est fermée (un salon vocal en cours est quitté).</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        _ready = false;
+        Web.Dispose();
     }
 
     /// <summary>Donne le focus clavier à la page (après que la fenêtre a été activée).</summary>
@@ -51,7 +69,10 @@ public partial class DiscordCard : UserControl
     {
         try
         {
-            await Web.EnsureCoreWebView2Async(await Services.WebEnvironment.GetAsync());
+            var env = await Services.WebEnvironment.GetAsync();
+            if (_disposed) return;
+            await Web.EnsureCoreWebView2Async(env);
+            if (_disposed) return;
             var core = Web.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDevToolsEnabled = false;
@@ -64,12 +85,12 @@ public partial class DiscordCard : UserControl
                 if (e.TryGetWebMessageAsString() == "typing") TypingStarted?.Invoke();
             };
 
-            core.PermissionRequested += OnPermissionRequested;
+            if (_discord) core.PermissionRequested += OnPermissionRequested;   // ailleurs, WebView2 demande à l'utilisateur
             core.NewWindowRequested += OnNewWindowRequested;
 
-            string url = HomeUrl;
+            string url = _homeUrl;
 #if DEBUG
-            if (!string.IsNullOrEmpty(DebugUrl)) url = DebugUrl;
+            if (_discord && !string.IsNullOrEmpty(DebugUrl)) url = DebugUrl;
 #endif
             core.Navigate(url);
             _ready = true;
@@ -79,7 +100,7 @@ public partial class DiscordCard : UserControl
         {
             Content = new TextBlock
             {
-                Text = "Discord indisponible : " + ex.Message, Margin = new Thickness(20),
+                Text = "Page indisponible : " + ex.Message, Margin = new Thickness(20),
                 TextWrapping = TextWrapping.Wrap, Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush")
             };
         }
@@ -103,11 +124,15 @@ public partial class DiscordCard : UserControl
             e.State = CoreWebView2PermissionState.Allow;
     }
 
-    /// <summary>Les liens vers des sites extérieurs s'ouvrent dans le navigateur de l'utilisateur ; Discord reste dans la carte.</summary>
+    private bool IsOwnSite(string uri) => _discord
+        ? IsDiscordHost(uri)
+        : Uri.TryCreate(uri, UriKind.Absolute, out var u) && u.Host.Equals(new Uri(_homeUrl).Host, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Les liens vers d'autres sites s'ouvrent dans le navigateur de l'utilisateur ; ceux du site restent dans la tuile.</summary>
     private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
-        if (IsDiscordHost(e.Uri)) { Web.CoreWebView2.Navigate(e.Uri); return; }
+        if (IsOwnSite(e.Uri)) { Web.CoreWebView2.Navigate(e.Uri); return; }
         if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp))
         {
             try { Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); } catch { /* sans navigateur */ }
@@ -120,8 +145,6 @@ public partial class DiscordCard : UserControl
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int ellipseW, int ellipseH);
     [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool redraw);
     [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
-
-    private void Web_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyRoundClip();
 
     /// <summary>
     /// Le client web est une fenêtre native carrée (WPF ne peut pas la découper) : on lui applique une région arrondie

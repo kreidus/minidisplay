@@ -4,7 +4,7 @@
              xmlns:c="clr-namespace:Minidisplay.Controls">
     <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
             CornerRadius="12" Padding="18,8,18,12">
-        <Grid>
+        <Grid x:Name="Metrics">
             <Grid.RowDefinitions>
                 <RowDefinition Height="34"/>
                 <RowDefinition Height="*"/>
@@ -14,13 +14,13 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <TextBlock Text="SYSTÈME" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
+            <TextBlock x:Name="Header" Text="SYSTÈME" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
                        Foreground="{DynamicResource MutedBrush}"/>
 
             <c:MetricRow x:Name="CpuRow" Grid.Row="1" Accent="#5B8CFF" Margin="0,2,0,8"/>
-            <Rectangle Grid.Row="2" Fill="{DynamicResource LineBrush}"/>
+            <Rectangle x:Name="Separator1" Grid.Row="2" Fill="{DynamicResource LineBrush}"/>
             <c:MetricRow x:Name="GpuRow" Grid.Row="3" Accent="#3ECF8E" Margin="0,8,0,8"/>
-            <Rectangle Grid.Row="4" Fill="{DynamicResource LineBrush}"/>
+            <Rectangle x:Name="Separator2" Grid.Row="4" Fill="{DynamicResource LineBrush}"/>
             <c:MetricRow x:Name="RamRow" Grid.Row="5" Accent="#F5A524" Margin="0,8,0,0"/>
         </Grid>
     </Border>

@@ -12,52 +12,11 @@ using Microsoft.Web.WebView2.Core;
 namespace Minidisplay.Controls;
 
 /// <summary>
-/// Module YouTube Music : un lecteur web (WebView2) connecté au compte de l'utilisateur.
+/// Module Musique : le lecteur web (WebView2) d'un service de musique, connecté au compte de l'utilisateur.
 /// La page est lue par script (titre, pochette, position) et pilotée par script (lecture, suivant, position).
 /// </summary>
 public partial class MusicCard : UserControl
 {
-    private const string HomeUrl = "https://music.youtube.com";
-
-    // Lit l'état du lecteur dans la page : métadonnées standard (mediaSession) + élément <video>.
-    private const string ReadScript = @"(() => {
-        if (!location.host.includes('music.youtube.com')) return null;
-        const m = navigator.mediaSession && navigator.mediaSession.metadata;
-        const v = document.querySelector('video');
-        const art = m && m.artwork && m.artwork.length ? m.artwork[m.artwork.length - 1].src : '';
-        const p = document.getElementById('movie_player');
-        const vol = p && p.getVolume ? p.getVolume() : (v ? v.volume * 100 : -1);
-        const muted = p && p.isMuted ? p.isMuted() : (v ? v.muted : false);
-        return {
-            vol: vol, muted: muted,
-            has: !!(m && m.title),
-            title: m ? (m.title || '') : '', artist: m ? (m.artist || '') : '', album: m ? (m.album || '') : '',
-            art: art,
-            playing: v ? !v.paused : false,
-            pos: v && isFinite(v.currentTime) ? v.currentTime : 0,
-            dur: v && isFinite(v.duration) ? v.duration : 0
-        };
-    })()";
-
-    private const string PlayScript = @"(() => {
-        const b = document.querySelector('ytmusic-player-bar #play-pause-button');
-        if (b) b.click(); else { const v = document.querySelector('video'); if (v) { v.paused ? v.play() : v.pause(); } }
-    })()";
-    // Volume : on passe par le lecteur de YouTube Music (movie_player) pour rester synchronisé avec son propre curseur.
-    private const string MuteScript = @"(() => {
-        const p = document.getElementById('movie_player');
-        if (p && p.isMuted) { p.isMuted() ? p.unMute() : p.mute(); }
-        else { const v = document.querySelector('video'); if (v) v.muted = !v.muted; }
-    })()";
-    private static string VolumeScript(int percent) => @"(() => {
-        const p = document.getElementById('movie_player');
-        if (p && p.setVolume) { p.setVolume(" + percent + @"); if (" + percent + @" > 0 && p.isMuted()) p.unMute(); }
-        else { const v = document.querySelector('video'); if (v) { v.volume = " + percent + @" / 100; v.muted = false; } }
-    })()";
-
-    private const string NextScript = "document.querySelector('ytmusic-player-bar .next-button')?.click()";
-    private const string PrevScript = "document.querySelector('ytmusic-player-bar .previous-button')?.click()";
-
     /// <summary>Déclenché quand on entre / sort du mode « Parcourir » (la fenêtre doit alors pouvoir prendre le focus clavier).</summary>
     public event Action<bool>? BrowseModeChanged;
 
@@ -66,19 +25,71 @@ public partial class MusicCard : UserControl
     private bool _busy;
     private bool _canSeek;
     private double _duration;
+    private double _position;
     private string? _artUrl;
 
     public MusicCard()
     {
         InitializeComponent();
+        MenuButton.Attach(ServiceButton, ServicePopup);
+        MenuButton.Attach(VolButton, VolPopup);
         SetBrowse(false);
+        ShowServiceName();
         ShowIdle("Chargement du lecteur…");
 
-        Loaded += async (_, _) => await InitWebAsync();
+        Loaded += async (_, _) => { if (!_started) { _started = true; await InitWebAsync(); } };
+        PlayerView.SizeChanged += (_, _) => Arrange();
 
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        timer.Tick += async (_, _) => await PollAsync();
-        timer.Start();
+        _poll.Tick += async (_, _) => await PollAsync();
+        _poll.Start();
+    }
+
+    private readonly DispatcherTimer _poll = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private DispatcherTimer? _trim;
+    private bool _started;
+    private bool _disposed;
+
+    /// <summary>Tuile retirée : la lecture s'arrête et la page web est fermée.</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        _ready = false;
+        _poll.Stop();
+        _trim?.Stop();
+        VolPopup.IsOpen = false;
+        Web.Dispose();
+    }
+
+    /// <summary>Tuile large : pochette à gauche, texte et commandes à droite. Sinon pochette au-dessus.</summary>
+    private void Arrange()
+    {
+        double width = PlayerView.ActualWidth, height = PlayerView.ActualHeight;
+        if (width <= 0 || height <= 0) return;
+        bool wide = width > height * 2.5;     // en dessous, le texte à côté de la pochette serait tronqué
+
+        PlayerView.ColumnDefinitions[0].Width = wide ? GridLength.Auto : new GridLength(0);
+        PlayerView.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
+        PlayerView.RowDefinitions[2].Height = wide ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+
+        Grid.SetColumn(CoverBox, 0);
+        Grid.SetColumnSpan(CoverBox, wide ? 1 : 2);
+        Grid.SetRowSpan(CoverBox, wide ? 3 : 1);
+        CoverBox.Width = wide ? height : double.NaN;
+        CoverBox.Margin = new Thickness(0, 0, wide ? 28 : 0, 0);
+
+        Grid.SetColumn(ProgressRow, wide ? 1 : 0);
+        Grid.SetColumnSpan(ProgressRow, wide ? 1 : 2);
+        Grid.SetRow(ProgressRow, 1);
+        ProgressRow.Margin = new Thickness(0, wide ? 16 : 6, 0, 0);
+
+        Grid.SetColumn(InfoRow, wide ? 1 : 0);
+        Grid.SetColumnSpan(InfoRow, wide ? 1 : 2);
+        Grid.SetRow(InfoRow, wide ? 0 : 2);
+        InfoRow.VerticalAlignment = wide ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        InfoRow.Margin = new Thickness(0, 4, 0, 0);
+
+        TitleText.FontSize = wide ? 30 : 20;
+        ArtistText.FontSize = wide ? 20 : 15;
     }
 
     // ---------- Lecteur web ----------
@@ -89,19 +100,23 @@ public partial class MusicCard : UserControl
         {
             // Le profil (connexion Google comprise) est conservé entre deux lancements ; l'environnement est partagé avec Discord
             var env = await Services.WebEnvironment.GetAsync();
+            if (_disposed) return;
             await Web.EnsureCoreWebView2Async(env);
+            if (_disposed) return;
 
             var core = Web.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDevToolsEnabled = false;
             core.NewWindowRequested += (_, e) => { e.Handled = true; core.Navigate(e.Uri); };   // pas de fenêtres supplémentaires
             Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x17, 0x18, 0x1D);
-            core.Navigate(HomeUrl);
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(MusicScripts.Hook);
+            if (_disposed) return;
+            core.Navigate(Services.MusicServices.Current.Url);
             _ready = true;
             ApplyWebState();
 
             // Nettoyage périodique de la mémoire (premier passage une fois la page chargée)
-            var trim = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            var trim = _trim = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
             trim.Tick += (_, _) => { trim.Interval = TimeSpan.FromMinutes(2); TrimMemory(); };
             trim.Start();
         }
@@ -117,7 +132,7 @@ public partial class MusicCard : UserControl
         _busy = true;
         try
         {
-            string json = await Web.CoreWebView2.ExecuteScriptAsync(ReadScript);
+            string json = await Web.CoreWebView2.ExecuteScriptAsync(MusicScripts.Read);
             if (string.IsNullOrEmpty(json) || json == "null") { ApplyVolume(-1, false); ShowIdle(); return; }
 
             using var doc = JsonDocument.Parse(json);
@@ -139,13 +154,12 @@ public partial class MusicCard : UserControl
     }
 
     /// <summary>
-    /// En vue « Lecture en cours » le lecteur n'est pas affiché : on le masque et on lui demande de limiter sa mémoire.
-    /// La musique continue de jouer (comme un onglet en arrière-plan). En mode « Parcourir » il redevient normal.
+    /// En vue « Lecture en cours » le lecteur est réduit à 2x2 px et on lui demande de limiter sa mémoire. Il n'est jamais
+    /// masqué : certains services se mettent alors en pause (et aucun son ne se charge dans une page jamais affichée).
     /// </summary>
     private void ApplyWebState()
     {
         bool background = !_browse;
-        Web.Visibility = background ? Visibility.Hidden : Visibility.Visible;
         if (_ready)
             Web.CoreWebView2.MemoryUsageTargetLevel = background
                 ? CoreWebView2MemoryUsageTargetLevel.Low
@@ -213,6 +227,7 @@ public partial class MusicCard : UserControl
             return;
         }
 
+        _position = pos;
         _duration = dur;
         _canSeek = dur > 0;
         BarHit.Visibility = _canSeek ? Visibility.Visible : Visibility.Hidden;
@@ -248,10 +263,53 @@ public partial class MusicCard : UserControl
         catch { ArtGlyph.Visibility = Visibility.Visible; }
     }
 
-    // ---------- Volume ----------
+    // ---------- Choix du service ----------
 
+    /// <summary>L'utilisateur veut ajouter un service par son adresse.</summary>
+    public event Action? AddServiceRequested;
+
+    private void ShowServiceName() => ServiceName.Text = Services.MusicServices.Current.Name.ToUpper(CultureInfo.CurrentCulture);
+
+    private void Service_Click(object sender, RoutedEventArgs e)
+    {
+        ServiceList.Children.Clear();
+        string current = Services.MusicServices.Current.Id;
+        foreach (var site in Services.MusicServices.All)
+        {
+            var row = ServiceRow(site.Id == current ? "\uE73E" : "", site.Name);
+            row.Click += (_, _) => { ServicePopup.IsOpen = false; SelectService(site.Id); };
+            ServiceList.Children.Add(row);
+        }
+        var add = ServiceRow("\uE710", "Ajouter par son adresse…");
+        add.Click += (_, _) => { ServicePopup.IsOpen = false; AddServiceRequested?.Invoke(); };
+        ServiceList.Children.Add(add);
+
+        double scale = System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
+        ServiceMenu.LayoutTransform = new System.Windows.Media.ScaleTransform(1 / scale, 1 / scale);
+        ServicePopup.IsOpen = true;
+    }
+
+    private Button ServiceRow(string glyph, string name)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        content.Children.Add(new TextBlock { Style = (Style)FindResource("Glyph"), Text = glyph, Width = 26, FontSize = 13 });
+        content.Children.Add(new TextBlock { Text = name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        return new Button { Style = (Style)FindResource("FlyoutButton"), Height = 30, Content = content };
+    }
+
+    /// <summary>Change de service : la page est remplacée (la connexion à chaque service est conservée).</summary>
+    public void SelectService(string id)
+    {
+        Services.Settings.Current.MusicService = id;
+        Services.Settings.Current.Save();
+        ShowServiceName();
+        ApplyVolume(-1, false);
+        ShowIdle();
+        if (_ready) Web.CoreWebView2.Navigate(Services.MusicServices.Current.Url);
+    }
+
+    // ---------- Volume ----------
     private bool _settingVolume;
-    private DateTime _volClosedAt = DateTime.MinValue;
 
     /// <summary>Met à jour les boutons et le slider d'après le lecteur (vol = -1 : page sans lecteur).</summary>
     private void ApplyVolume(double vol, bool muted)
@@ -273,23 +331,16 @@ public partial class MusicCard : UserControl
         }
     }
 
-    private async void Mute_Click(object sender, RoutedEventArgs e) { await Run(MuteScript); await PollAsync(); }
+    private async void Mute_Click(object sender, RoutedEventArgs e) { await Run(MusicScripts.Mute); await PollAsync(); }
 
-    private void VolButton_Click(object sender, RoutedEventArgs e)
-    {
-        // Un clic sur le bouton alors que le slider est ouvert le referme : on ne le rouvre pas aussitôt
-        if (VolPopup.IsOpen || (DateTime.Now - _volClosedAt).TotalMilliseconds < 250) return;
-        VolPopup.IsOpen = true;
-    }
-
-    private void VolPopup_Closed(object? sender, EventArgs e) => _volClosedAt = DateTime.Now;
+    private void VolButton_Click(object sender, RoutedEventArgs e) => VolPopup.IsOpen = true;
 
     private async void VolSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_settingVolume) return;
         int percent = (int)Math.Round(e.NewValue);
         VolText.Text = VolPopupText.Text = percent + "%";
-        await Run(VolumeScript(percent));
+        await Run(MusicScripts.Volume(percent));
     }
 
     // ---------- Mode « Parcourir » ----------
@@ -330,17 +381,16 @@ public partial class MusicCard : UserControl
 
     // ---------- Commandes ----------
 
-    private async void Prev_Click(object sender, RoutedEventArgs e) { await Run(PrevScript); await PollAsync(); }
-    private async void Next_Click(object sender, RoutedEventArgs e) { await Run(NextScript); await PollAsync(); }
-    private async void Play_Click(object sender, RoutedEventArgs e) { await Run(PlayScript); await PollAsync(); }
+    private async void Prev_Click(object sender, RoutedEventArgs e) { await Run(MusicScripts.Previous); await PollAsync(); }
+    private async void Next_Click(object sender, RoutedEventArgs e) { await Run(MusicScripts.Next); await PollAsync(); }
+    private async void Play_Click(object sender, RoutedEventArgs e) { await Run(MusicScripts.Play); await PollAsync(); }
 
     private async void Bar_MouseUp(object sender, MouseButtonEventArgs e)
     {
         if (!_canSeek || BarHit.ActualWidth <= 0) return;
         double ratio = Math.Clamp(e.GetPosition(BarHit).X / BarHit.ActualWidth, 0, 1);
-        double target = _duration * ratio;
-        await Run("(() => { const v = document.querySelector('video'); if (v) v.currentTime = " +
-                  target.ToString("0.###", CultureInfo.InvariantCulture) + "; })()");
+        double delta = _duration * ratio - _position;
+        await Run(MusicScripts.Seek(delta, _duration * ratio));
         await PollAsync();
     }
 }
