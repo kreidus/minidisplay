@@ -70,6 +70,10 @@ Windows est demandée. Sans le service, la température affiche « –°C ».
 
 Les réglages et les sessions web sont enregistrés localement dans `%APPDATA%\Minidisplay`.
 
+## Composants tiers
+
+Les bibliothèques redistribuées et leurs licences sont listées dans [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 ## Compiler
 
 Avec le [SDK .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) :

@@ -39,6 +39,12 @@ if (-not $SkipPublish) {
 }
 if (-not (Test-Path (Join-Path $app 'Minidisplay.exe'))) { throw "Publication introuvable dans $app" }
 
+# Licences des composants redistribués : à la racine du zip et dans l'application installée
+foreach ($dest in $package, $app) {
+    Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') $dest -Force
+    Copy-Item (Join-Path $root 'licenses') $dest -Recurse -Force
+}
+
 # Les scripts sont lus par Windows PowerShell 5.1 : BOM UTF-8 indispensable pour les accents
 function Copy-WithBom($from, $to) {
     [IO.File]::WriteAllText($to, [IO.File]::ReadAllText($from, [Text.Encoding]::UTF8), (New-Object Text.UTF8Encoding($true)))
